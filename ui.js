@@ -807,6 +807,10 @@ function sortHomeEntries(entries) {
 /* The org manifest wins whenever it has an opinion: it survives the
    reconcile-on-open that overwrites the local property JSON. */
 function isEntryArchived({ local, remote }) {
+  /* An archive change this device made that the index does not have yet
+     (pendingArchives, drive.js) beats the index until it is sent. */
+  const pend = typeof pendingArchiveFor === 'function' ? pendingArchiveFor((local && local.id) || (remote && remote.id)) : null;
+  if (pend) return !!pend.archived;
   if (remote && remote.archived !== undefined) return !!remote.archived;
   return !!(local && local.archived);
 }
@@ -1076,6 +1080,9 @@ async function refreshHomeIndex() {
   if (onHome()) renderHome();          // paint "🔄 Loading…" in the header status slot
   try {
     await fetchManifest(true);
+    if (typeof flushPendingArchives === 'function') await flushPendingArchives();
+  } catch (e) {
+    console.warn('refreshHomeIndex', e);
   } finally {
     HOME_INDEX_LOADING = false;
     if (onHome()) renderHome();

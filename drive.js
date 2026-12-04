@@ -1257,13 +1257,40 @@ async function setManifestArchived(p, archived) {
  * would be lost. `ps` may mix local records and bare index rows ({id, name}) —
  * a row already in the index needs only its id.
  */
+/* Archive changes not yet in the shared index (2026-12-04). Before this, an
+   archive made while Drive was disconnected returned here silently and stayed on
+   the device for good (Crestwood + Villas del Tesoro, 2026-12-04). Each change is
+   now queued in STORE.pendingArchive = { id: { archived, at, name } } FIRST, and
+   cleared only once the index write lands; refreshHomeIndex() re-sends the queue
+   (flushPendingArchives) every time Drive is connected. Until then this device
+   shows the queued value (isEntryArchived). Returns true when the index has it. */
+function pendingArchives() {
+  if (!STORE.pendingArchive || typeof STORE.pendingArchive !== 'object') STORE.pendingArchive = {};
+  return STORE.pendingArchive;
+}
+function pendingArchiveFor(id) {
+  const q = STORE.pendingArchive;
+  return (q && id && Object.prototype.hasOwnProperty.call(q, id)) ? q[id] : null;
+}
+
 async function setManifestArchivedMany(ps, archived) {
   ps = (ps || []).filter(p => p && p.id);
-  if (!ps.length || !driveConnected()) return;
+  if (!ps.length) return true;
+  const q = pendingArchives(), at = nowISO();
+  ps.forEach(p => { q[p.id] = { archived: !!archived, at, name: p.name || '' }; });
+  saveStore();
+  if (!driveConnected()) return false;        // the caller's toast says "on this device only"
   const hasFolder = ps.some(p => p.drive && p.drive.folderId);
+  /* Clear only entries this call queued: a later opposite toggle re-queues with
+     a new `at` and must stay queued until ITS write lands. */
+  const clearMine = () => {
+    let n = 0;
+    ps.forEach(p => { const e = q[p.id]; if (e && e.at === at) { delete q[p.id]; n++; } });
+    if (n) saveStore();
+  };
   try {
     const m = await fetchManifest(true);
-    if (!m) return;
+    if (!m || !m.data) throw new Error('index not readable');
     let changed = 0;
     ps.forEach(p => {
       const i = m.data.properties.findIndex(x => x.id === p.id);
@@ -1273,17 +1300,40 @@ async function setManifestArchivedMany(ps, archived) {
         m.data.properties.push(Object.assign(manifestEntryFor(p), { archived: !!archived })); changed++;
       }
     });
-    if (!changed) return;
+    if (!changed) { clearMine(); return true; }   // local-only, folderless: nothing to share
     m.data.updatedAt = nowISO();
     const r = await driveUploadJson(SYNC_FOLDER_ID, MANIFEST_FILENAME, m.data, m.fileId || undefined);
     m.fileId = r.id;
     localStorage.setItem(MANIFEST_FILE_ID_KEY, r.id);
+    clearMine();
     renderHome();   // repaint against the confirmed org-index state
+    return true;
   } catch (e) {
     console.warn('setManifestArchived', e);
-    // The local flag still holds and a later archive/restore retries — but say so,
-    // otherwise the user believes the whole org just saw this change.
-    if (hasFolder) toast('Archived on this device, but the shared index did not update — retry later', 4200);
+    // Still queued: the next index refresh with Drive connected sends it again.
+    if (hasFolder) toast((archived ? 'Archived' : 'Restored') + ' on this device only — the shared index did not update. It is sent again automatically when Drive is reachable.', 6000);
+    return false;
+  }
+}
+
+/** Re-send every queued archive change (see pendingArchives). Called by refreshHomeIndex(). */
+let ARCHIVE_FLUSH_RUNNING = false;
+async function flushPendingArchives() {
+  const q = STORE.pendingArchive;
+  if (ARCHIVE_FLUSH_RUNNING || !q || !driveConnected()) return;
+  const ids = Object.keys(q);
+  if (!ids.length) return;
+  ARCHIVE_FLUSH_RUNNING = true;
+  try {
+    let sent = 0;
+    for (const val of [true, false]) {
+      const group = ids.filter(id => q[id] && !!q[id].archived === val)
+        .map(id => STORE.properties[id] || { id, name: q[id].name || '' });
+      if (group.length && await setManifestArchivedMany(group, val)) sent += group.length;
+    }
+    if (sent) toast('Shared ' + sent + ' archive change' + (sent === 1 ? '' : 's') + ' made while Drive was not connected', 4200);
+  } finally {
+    ARCHIVE_FLUSH_RUNNING = false;
   }
 }
 
@@ -1297,8 +1347,10 @@ function setPropertyArchived(p, archived) {
     const e = MANIFEST_CACHE.data.properties.find(x => x.id === p.id);
     if (e) e.archived = !!archived;
   }
-  setManifestArchived(p, archived);             // async → org-wide
-  toast(archived ? `Archived “${p.name || 'subject'}”` : `Restored “${p.name || 'subject'}” to Live`);
+  const offline = !driveConnected();
+  setManifestArchived(p, archived);             // async → org-wide (queued until it lands)
+  toast((archived ? `Archived “${p.name || 'subject'}”` : `Restored “${p.name || 'subject'}” to Live`)
+    + (offline ? ' — on this device only until Drive is connected' : ''), offline ? 6000 : undefined);
 }
 
 /**
@@ -1322,9 +1374,11 @@ function setPropertiesArchived(items, archived) {
   if (touchedLocal) {
     if (STATE && targets.some(t => t.id === STATE.id)) saveState(); else saveStore();
   }
-  setManifestArchivedMany(targets, archived);    // async → org-wide, one PUT
+  const offline = !driveConnected();
+  setManifestArchivedMany(targets, archived);    // async → org-wide, one PUT (queued until it lands)
   const n = targets.length;
-  toast((archived ? 'Archived ' : 'Restored ') + n + ' subject' + (n === 1 ? '' : 's') + (archived ? '' : ' to Live'));
+  toast((archived ? 'Archived ' : 'Restored ') + n + ' subject' + (n === 1 ? '' : 's') + (archived ? '' : ' to Live')
+    + (offline ? ' — on this device only until Drive is connected' : ''), offline ? 6000 : undefined);
 }
 
 async function releaseEditorLock() {

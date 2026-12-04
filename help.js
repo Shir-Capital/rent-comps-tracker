@@ -11,7 +11,7 @@
    same commit, bump HELP_GUIDE_VERSION, and rebuild the Word guide.
    Markup inside strings: **bold**, `On-screen label`.
    ========================================================================== */
-const HELP_GUIDE_VERSION = 'v2 · 2026-12-04';
+const HELP_GUIDE_VERSION = 'v3 · 2026-12-04';
 
 const HELP_PROMPT_INTRO = `You are a help assistant for the SHIR Capital "Rent Comps Tracker" web app (https://rent-comps-tracker.pages.dev), used by the acquisitions team to record rent comparables for a deal and export them into the proforma's COMPS tab. The user will ask how to do something in the app. Answer ONLY from the guide below: short, practical steps that name the exact buttons and tabs. If the guide does not cover the question, say so plainly, point to where it most likely lives (the ☰ menu, the version strip, or one of the four tabs), and suggest asking the deal lead. Never invent buttons, menus or settings. Do not answer questions unrelated to the app.`;
 
@@ -44,6 +44,7 @@ const HELP_SECTIONS = [
       '`Sort:` Date Modified, Date Created or Name, with a direction toggle. Your choice is remembered on this device.',
       '`ⓘ What do the icons mean?` explains the badges.',
       'Tick cards to archive several at once (`🗄 Archive N`). `🗄 Archived` shows archived subjects; `← Live` goes back. Archiving never deletes anything.',
+      'Archiving while Drive is not connected works on this device at once (the message says “on this device only”); the app shares it with everyone automatically the next time Drive is connected.',
     ] },
   ] },
 
@@ -169,6 +170,7 @@ const HELP_SECTIONS = [
       '**`+ Add Comp` is greyed out** — the version already has 10 comps. Delete one, or start a new version.',
       '**Update All lists a subject as “not on Drive yet”** — it has no deal folder linked (or its folder has no tracker file), so it was never saved to Drive. Open it and use ☰ → `Link Drive Folder by URL…` (or `🔍 Find Drive Folder`); if it is a stray copy, ☰ → `Delete from this device`. If it was made on a teammate’s device, they have to link or delete it there.',
       '**Update All lists a subject as “unsynced edits”** — this device has changes that were never saved and Drive has a newer copy. Open it and choose which copy to keep.',
+      '**I have the app open in two tabs** — that is fine: each tab picks up what the other saves (a delete in one tab stays deleted). Only the subject open in a tab is kept as that tab has it, so avoid editing the same subject in two tabs at once.',
       '**A teammate’s changes are not showing** — on the home screen tap `🔄 Refresh`, then open the subject. Inside a subject: ☰ → `↻ Re-sync from Drive`.',
       '**Market Rents has no suggestion** — it needs Direct comps with asking rents for that unit type. Set Comp Type on tab 2.',
       '**I need an old version of the data back** — every backup is a dated file in **3. Comps / Rent Comps Tracker / Backups**; ask the deal lead to restore it.',

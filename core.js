@@ -293,6 +293,40 @@ function loadStore() {
   return STORE;
 }
 
+/* Two tabs of the app in one browser share ONE localStorage key, and saveStore()
+   writes the whole store. Before 2026-12-04 a tab that stayed open kept its old
+   in-memory copy and wrote it back on its next save, undoing what another tab had
+   done (a subject deleted in one tab came back from the other). Now a tab adopts
+   the other tab's saved store as soon as it is written (the `storage` event fires
+   only in the OTHER tabs), keeping just the subject open in THIS tab — and its
+   open version — so nothing typed here is lost. */
+function adoptStoreFromOtherTab(raw) {
+  let next;
+  try { next = JSON.parse(raw); } catch (e) { return; }
+  if (!next || !next.properties || typeof next.properties !== 'object') return;
+  if (STATE && STATE.id) {
+    next.properties[STATE.id] = STATE;
+    next.currentPropertyId = STORE.currentPropertyId;
+    const cv = (typeof CURRENT_VERSION !== 'undefined') ? CURRENT_VERSION : null;
+    if (cv && cv.versionId) {
+      if (!next.versions || typeof next.versions !== 'object') next.versions = {};
+      next.versions[cv.versionId] = cv;
+      if (!next.currentVersionByProperty || typeof next.currentVersionByProperty !== 'object') next.currentVersionByProperty = {};
+      if (STORE.currentVersionByProperty && STORE.currentVersionByProperty[STATE.id]) {
+        next.currentVersionByProperty[STATE.id] = STORE.currentVersionByProperty[STATE.id];
+      }
+    }
+  }
+  if (!next.version) next.version = STORE_VERSION;
+  STORE = next;
+  const home = typeof $ === 'function' && $('#home-content');
+  if (!STATE && home && !home.classList.contains('hidden') && typeof renderHome === 'function') renderHome();
+}
+window.addEventListener('storage', (ev) => {
+  if (ev.key !== STORE_KEY || ev.newValue == null) return;
+  try { adoptStoreFromOtherTab(ev.newValue); } catch (e) { console.warn('adoptStoreFromOtherTab', e); }
+});
+
 function saveStore() {
   try {
     /* A subject with versions keeps its comps / market rents in STORE.versions
