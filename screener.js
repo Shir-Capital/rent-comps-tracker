@@ -469,11 +469,13 @@
     const url = compLinkOf(c);
     let host = '';
     try { host = url ? new URL(url).hostname.replace(/^www\./, '') : ''; } catch (e) { host = ''; }
+    /* No title tooltips here (2026-12-04): the browser's tooltip sat on top of
+       the name's data card, which now lists the address and both links. */
     const inner = url
       ? `<a class="sc-namelink" href="${esc(url)}" target="_blank" rel="noopener noreferrer"
-          title="${esc(name)} — open ${esc(host || 'its page')} in a new tab">${esc(name)}<span class="sc-ext" aria-hidden="true">↗</span></a>`
+          aria-label="${esc(name)} — open ${esc(host || 'its page')} in a new tab">${esc(name)}<span class="sc-ext" aria-hidden="true">↗</span></a>`
       : esc(name);
-    return `<span class="sc-name" ${pv('comp:' + c.compId, 'name')}${url ? '' : ` title="${esc(name)} — no website or apartments.com link saved"`}>${inner}</span>`;
+    return `<span class="sc-name" ${pv('comp:' + c.compId, 'name')}>${inner}</span>`;
   }
 
   function fmtDate(iso) {

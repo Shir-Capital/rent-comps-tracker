@@ -919,11 +919,80 @@ function pvPop() {
   return _pvPop;
 }
 
+/* A comp's NAME card (owner, 2026-12-04): the comp itself first — address,
+   website, apartments.com listing, its Source field — then where its asking
+   rents came from: every unit row's own ask_rent record (or the import /
+   not-recorded fallback), grouped by source, with the link and the date. */
+function pvSafeUrl(u) {
+  const s = String(u || '').trim();
+  return /^https?:\/\/\S+$/i.test(s) ? s : '';
+}
+function pvLinkOrNot(u) {
+  const url = pvSafeUrl(u);
+  return url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(pvHost(url))} ↗</a>`
+    : '<span class="pv-ago">not saved</span>';
+}
+function pvCompAddress(c) {
+  const tail = [c.state, c.zip].map(x => String(x || '').trim()).filter(Boolean).join(' ');
+  return [c.address, c.city, tail].map(x => String(x || '').trim()).filter(Boolean).join(', ');
+}
+/** "Eff-222 ×2, Eff-310" — a plan on several rows (finish levels) listed once. */
+function pvPlanList(plans) {
+  const seen = new Map();
+  plans.forEach(p => seen.set(p, (seen.get(p) || 0) + 1));
+  return Array.from(seen, ([p, n]) => n > 1 ? p + ' ×' + n : p).join(', ');
+}
+function pvCompCardHtml(c) {
+  const out = ['<div class="pv-sep pv-sep0">This comp</div>'];
+  const addr = pvCompAddress(c);
+  out.push(pvRow('Address', addr ? esc(addr) : '<span class="pv-ago">not saved</span>'));
+  out.push(pvRow('Website', pvLinkOrNot(c.website)));
+  out.push(pvRow('Apartments.com', pvLinkOrNot(c.apartments_url)));
+  if (String(c.source || '').trim()) out.push(pvRow('Comp source', esc(c.source)));
+  // Asking rents: one group per distinct source record.
+  const rows = (c.unitMix || []).filter(r => pvFilled(r.ask_rent) && Number(r.ask_rent) > 0);
+  const groups = new Map();
+  rows.forEach(r => {
+    const loc = { holder: r, key: 'ask_rent', kind: 'compunit', comp: c, field: 'ask_rent' };
+    const rec = pvRecFor(loc) || pvFallback(loc) || {};
+    const label = rec.edited ? 'Edited in the tracker' + (rec.edited_by ? ' by ' + String(rec.edited_by).replace(/@.*$/, '') : '')
+      : (rec.source || 'Not recorded');
+    const url = pvSafeUrl(rec.url || (rec.edited && rec.was && rec.was.url));
+    const when = rec.edited ? rec.edited_at : (rec.looked_up_at || rec.imported_at || rec.computed_at || '');
+    const file = rec.edited ? '' : (rec.file || '');
+    const k = [label, url, file].join('|');
+    if (!groups.has(k)) groups.set(k, { label, url, file, when, kind: pvKind(rec), plans: [] });
+    const g = groups.get(k);
+    if (when && (!g.when || String(when) > String(g.when))) g.when = when;
+    g.plans.push(String(r.plan || '').trim() || '(no plan name)');
+  });
+  out.push('<div class="pv-sep">Asking rents — where they came from</div>');
+  if (!rows.length) {
+    out.push('<div class="pv-note">No asking rents on this comp yet.</div>');
+  } else {
+    groups.forEach(g => {
+      const n = g.plans.length;
+      const date = g.when ? esc(pvWhen(String(g.when)).replace(/,\s*\d{1,2}:\d{2}\s*[AP]M$/i, '')) : '<span class="pv-warn">date not recorded</span>';
+      out.push(`<div class="pv-rsrc">
+        <div class="pv-line"><span><b>${esc(g.label)}</b></span><span>${n} of ${rows.length} rent${rows.length === 1 ? '' : 's'}</span></div>
+        <div class="pv-rmeta">${g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">${esc(pvHost(g.url))} ↗</a> · ` : ''}${g.file ? esc(g.file) + ' · ' : ''}${date}</div>
+        <div class="pv-rmeta">${esc(pvPlanList(g.plans))}</div>
+      </div>`);
+    });
+  }
+  out.push('<div class="pv-sep">Where the name came from</div>');
+  return out.join('');
+}
+
 function pvShow(target) {
   const p = target.__pv;
   if (!p) return;
   const pop = pvPop();
   let html = p.score ? pvScoreCardHtml(p.score) : pvCardHtml(p.rec, p.now);
+  const cm = target.getAttribute && target.getAttribute('data-pvkey') === 'name'
+    ? /^comp:([^.:]+)$/.exec(target.getAttribute('data-pvpath') || '') : null;
+  const comp = cm && typeof getComp === 'function' ? getComp(cm[1]) : null;
+  if (comp) html = pvCompCardHtml(comp) + html;
   if (target.__pvNote) html += `<div class="pv-sep">About this field</div><div class="pv-note">${esc(target.__pvNote)}</div>`;
   pop.innerHTML = html;
   pop.classList.add('show');

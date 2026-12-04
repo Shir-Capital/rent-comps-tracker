@@ -143,6 +143,11 @@ td.pv-on { padding-right: 10px; }
 }
 #pv-pop .pv-line > span:last-child { color: var(--muted); text-align: right; }
 #pv-pop .pv-note { color: var(--muted); }
+/* A comp name's card (2026-12-04): the comp section opens the card. */
+#pv-pop .pv-sep0 { margin-top: 0; padding-top: 0; border-top: 0; }
+#pv-pop .pv-rsrc { padding: 3px 0 4px; }
+#pv-pop .pv-rsrc + .pv-rsrc { border-top: 1px dashed var(--line); }
+#pv-pop .pv-rmeta { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
 #pv-pop .pv-foot {
   margin-top: 7px;
   padding-top: 5px;
