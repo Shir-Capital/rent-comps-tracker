@@ -668,6 +668,24 @@ button.btn:disabled { opacity: .5; cursor: not-allowed; }
 .badge.b-warn   { background: var(--warn-bg); color: #78350f; }
 .badge.b-cloud  { background: #f1f5f9; color: #475569; }
 
+/* "Update All" skipped list (2026-12-04): every subject it could not update, by name. */
+.pull-issues {
+  background: var(--warn-bg);
+  border: 1px solid #fcd34d;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: #78350f;
+}
+.pull-issues .pi-head { display: flex; align-items: center; gap: 8px; }
+.pull-issues .pi-head b { flex: 1; }
+.pull-issues .pi-close { background: none; border: 0; font-size: 16px; color: #78350f; cursor: pointer; min-width: 36px; min-height: 36px; }
+.pull-issues ul { margin: 6px 0 0 18px; padding: 0; }
+.pull-issues li { margin: 4px 0; }
+.pull-issues a { color: var(--navy); font-weight: 700; }
+.pull-issues .pi-fix { display: block; color: #92400e; font-size: 13px; }
+
 .onboard {
   background: #fff;
   border: 1px dashed #94a3b8;

@@ -183,8 +183,9 @@ function wireHomeDelegation() {
       setTimeout(() => promptFindFolderOnCreate(), 250);
       return;
     }
+    if (ev.target.closest('#btn-pull-issues-close')) { HOME_PULL_ALL_ISSUES = []; renderHome(); return; }
     const openLocal = ev.target.closest('[data-open]');
-    if (openLocal) { openProperty(openLocal.getAttribute('data-open')); return; }
+    if (openLocal) { ev.preventDefault(); openProperty(openLocal.getAttribute('data-open')); return; }
     const openRemote = ev.target.closest('[data-openremote]');
     if (openRemote) {
       const id = openRemote.getAttribute('data-openremote');

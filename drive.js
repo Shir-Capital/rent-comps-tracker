@@ -1409,6 +1409,17 @@ let HOME_PULL_ALL_RUNNING  = false;
 let HOME_PULL_ALL_PROGRESS = null;    // {done, total} while running
 let HOME_PULL_ALL_AT       = null;    // ISO time of the last completed pass
 let HOME_PULL_ALL_IDS      = new Set(); // ids that actually changed in it
+/* The subjects the last pass could NOT update, by name (owner, 2026-12-04: "show
+   which properties are an issue rather than saying a number"). One entry each:
+   { id, name, status, archived, local, editor }; status is nofolder | nofile |
+   dirty | error. Shown on home (homePullIssuesHtml) until dismissed or the next pass. */
+let HOME_PULL_ALL_ISSUES   = [];
+const PULL_ISSUE_STATUSES  = ['nofolder', 'nofile', 'dirty', 'error'];
+/** "A, B, C +2 more" — keeps the toast to one readable line. */
+function pullIssueNames(list, max) {
+  const names = list.map(x => x.name);
+  return names.length > max ? names.slice(0, max).join(', ') + ' +' + (names.length - max) + ' more' : names.join(', ');
+}
 
 /**
  * Pull one merged home entry. Returns a status string:
@@ -1494,6 +1505,7 @@ async function pullAllFromDrive() {
 
   HOME_PULL_ALL_RUNNING = true;
   HOME_PULL_ALL_IDS = new Set();
+  HOME_PULL_ALL_ISSUES = [];
   HOME_PULL_ALL_PROGRESS = { done: 0, total: entries.length };
   renderHome();
 
@@ -1506,6 +1518,16 @@ async function pullAllFromDrive() {
     if (st === 'added' || st === 'updated') {
       const id = (e.local && e.local.id) || (e.remote && e.remote.id);
       if (id) HOME_PULL_ALL_IDS.add(id);
+    }
+    if (PULL_ISSUE_STATUSES.indexOf(st) !== -1) {
+      HOME_PULL_ALL_ISSUES.push({
+        id: (e.local && e.local.id) || (e.remote && e.remote.id) || '',
+        name: entryDisplayName(e),
+        status: st,
+        archived: isEntryArchived(e),
+        local: !!e.local,
+        editor: (e.remote && (e.remote.lastEditor || e.remote.currentEditor)) || '',
+      });
     }
     HOME_PULL_ALL_PROGRESS.done++;
     paintPullAllProgress();                  // in-place label, no full re-render
@@ -1522,9 +1544,13 @@ async function pullAllFromDrive() {
   if (n('added'))   bits.push(n('added') + ' loaded');
   if (n('updated')) bits.push(n('updated') + ' updated');
   if (n('current')) bits.push(n('current') + ' already current');
-  if (n('dirty'))   bits.push(n('dirty') + ' skipped (unsynced edits)');
   if (n('open'))    bits.push('1 open (skipped)');
-  if (n('nofolder') + n('nofile')) bits.push((n('nofolder') + n('nofile')) + ' not on Drive yet');
-  if (n('error'))   bits.push(n('error') + ' failed');
-  toast(bits.length ? bits.join(' · ') : 'Nothing to update', 5200);
+  /* Name the problem subjects instead of counting them; the full list, with the
+     reason and the fix for each, stays on the home screen (homePullIssuesHtml). */
+  const of = (...sts) => HOME_PULL_ALL_ISSUES.filter(x => sts.indexOf(x.status) !== -1);
+  const notOnDrive = of('nofolder', 'nofile'), dirty = of('dirty'), failed = of('error');
+  if (notOnDrive.length) bits.push('Not on Drive yet: ' + pullIssueNames(notOnDrive, 3));
+  if (dirty.length)      bits.push('Skipped (unsynced edits): ' + pullIssueNames(dirty, 3));
+  if (failed.length)     bits.push('Failed: ' + pullIssueNames(failed, 3));
+  toast(bits.length ? bits.join(' · ') : 'Nothing to update', HOME_PULL_ALL_ISSUES.length ? 9000 : 5200);
 }

@@ -913,6 +913,47 @@ function homeLegendHtml() {
   </details>`;
 }
 
+/* What each "Update All" skip means and what fixes it. `who` = the device that
+   made an index-only subject (it cannot be opened from here: no file to load). */
+function pullIssueReason(x) {
+  const who = x.editor ? String(x.editor).split('@')[0] : 'another';
+  switch (x.status) {
+    case 'nofolder':
+      return x.local
+        ? ['no Drive deal folder linked, so it was never saved to Drive',
+           'Open it and use ☰ → Link Drive Folder; if it is a stray copy, ☰ → Delete from this device.']
+        : ['made on ' + who + '’s device with no deal folder linked, so there is nothing on Drive to load',
+           'Ask ' + who + ' to link its deal folder (☰ → Link Drive Folder) or delete it on that device.'];
+    case 'nofile':
+      return ['its deal folder has no Rent Comps Tracker file yet',
+        x.local ? 'Open it while connected to Drive; it saves itself.' : 'Whoever made it needs to open it once while connected to Drive.'];
+    case 'dirty':
+      return ['this device has unsaved edits and Drive has a newer copy',
+        'Open it and pick which copy to keep (the bar at the top asks).'];
+    default:
+      return ['could not be read from Drive', 'Run ⤓ Update All Subjects again; if it keeps failing, open the subject to see the error.'];
+  }
+}
+
+/** The list of subjects the last "Update All" pass skipped, by name. */
+function homePullIssuesHtml() {
+  const list = HOME_PULL_ALL_ISSUES || [];
+  if (!list.length || HOME_PULL_ALL_RUNNING) return '';
+  const rows = list.map(x => {
+    const [why, fix] = pullIssueReason(x);
+    const name = x.local
+      ? `<a href="#" data-open="${esc(x.id)}" title="Open this subject">${esc(x.name)}</a>`
+      : `<b>${esc(x.name)}</b>`;
+    return `<li>${name}${x.archived ? ' <span class="badge">archived</span>' : ''} — ${esc(why)}.
+      <span class="pi-fix">${esc(fix)}</span></li>`;
+  }).join('');
+  return `<div class="pull-issues" id="pull-issues">
+    <div class="pi-head"><b>⚠️ Update All skipped ${list.length === 1 ? 'this subject' : 'these ' + list.length + ' subjects'}</b>
+      <button class="pi-close" id="btn-pull-issues-close" title="Hide this list">✕</button></div>
+    <ul>${rows}</ul>
+  </div>`;
+}
+
 function renderHome() {
   const host = $('#home-content');
   if (!host) return;
@@ -1000,6 +1041,7 @@ function renderHome() {
   Array.from(HOME_SELECTED).forEach(id => { if (visibleIds.indexOf(id) === -1) HOME_SELECTED.delete(id); });
 
   host.innerHTML = onboard + header
+    + homePullIssuesHtml()
     + homeBulkBarHtml(visibleIds)
     + (cards || (remoteCards ? '' : `<div class="muted small" style="padding:8px 2px">${empty}</div>`))
     + (remoteCards ? `<div class="section-title">On Drive (other devices)</div>` + remoteCards : '')
