@@ -269,7 +269,11 @@ function pvFillCompLocation(c, fields) {
   fill('state', (fv('state') || full.state || '').toUpperCase(), fv('state') ? 'state' : addrKey, fv('state') ? '' : 'read from the full address');
   fill('zip', fv('zip') || full.zip, fv('zip') ? 'zip' : addrKey, fv('zip') ? '' : 'read from the full address');
   const lat = Number(fv('lat') || fv('latitude')), lon = Number(fv('lon') || fv('lng') || fv('longitude'));
-  if (isFinite(lat) && isFinite(lon) && lat && lon && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+  /* The map point belongs to the street the search found. A comp whose street
+     was changed since (pvApplyComp marks the address record "differs") does not
+     get it back (2026-12-04, map-position fix). */
+  const streetDiffers = !!(c.prov && c.prov.address && c.prov.address.differs);
+  if (!streetDiffers && isFinite(lat) && isFinite(lon) && lat && lon && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
     fill('lat', String(lat), fv('lat') ? 'lat' : 'latitude', '');
     fill('lon', String(lon), fv('lon') ? 'lon' : (fv('lng') ? 'lng' : 'longitude'), '');
   }
@@ -654,6 +658,29 @@ function pvMarkEdited(loc) {
   return true;
 }
 
+const PV_ADDR_KEYS = ['address', 'city', 'state', 'zip'];
+/** A comp's address was edited by hand: its saved map point (lat / lon from the
+    comp search) is for the old place, so it goes (2026-12-04, map-position fix).
+    pvCompMapsLink also ignores the search's Maps place link from then on. */
+function pvDropCompMapPoint(loc) {
+  if (!loc || loc.kind !== 'comp' || loc.bag || !PV_ADDR_KEYS.includes(loc.key)) return false;
+  const c = loc.holder;
+  if (!String(c.lat || '').trim() && !String(c.lon || '').trim()) return false;
+  c.lat = ''; c.lon = '';
+  if (c.prov) { delete c.prov.lat; delete c.prov.lon; }
+  return true;
+}
+/** Latest hand edit of the comp's street / city / state / zip, '' if none. */
+function pvCompAddrEditedAt(c) {
+  const prov = (c && c.prov) || {};
+  let at = '';
+  PV_ADDR_KEYS.forEach(k => {
+    const r = prov[k];
+    if (r && r.edited && r.edited_at && String(r.edited_at) > at) at = String(r.edited_at);
+  });
+  return at;
+}
+
 function pvOnEdit(ev) {
   const t = ev.target;
   if (!t || !t.closest) return;
@@ -691,7 +718,9 @@ function pvOnEdit(ev) {
   }
   if (!loc) return;
   // After the app's own handler has written the value.
-  setTimeout(() => { if (pvMarkEdited(loc)) { saveState(); pvSchedule(); } }, 0);
+  setTimeout(() => {
+    if (pvMarkEdited(loc)) { pvDropCompMapPoint(loc); saveState(); pvSchedule(); }
+  }, 0);
 }
 
 // ------------------------------------------------------------- decoration
@@ -982,13 +1011,25 @@ function pvPlanList(plans) {
 function pvCompMapsLink(c) {
   const clean = x => String(x || '').trim();
   const prov = c.prov || {};
+  /* Map-position fix (2026-12-04): a place link or map point found BEFORE the
+     comp's address was edited by hand (or for a street that now differs from the
+     comp search's) points at the old place, so it is skipped and the link falls
+     back to a search on the address as it is now. */
+  const editedAt = pvCompAddrEditedAt(c);
+  const streetDiffers = !!(prov.address && prov.address.differs);
+  const stale = rec => streetDiffers || (!!editedAt && !(rec && rec.looked_up_at && String(rec.looked_up_at) > editedAt));
+  let addressChanged = false;
   for (const k of ['address', 'name']) {
     const u = pvSafeUrl(prov[k] && prov[k].url);
-    if (/^https:\/\/(www\.)?google\.[a-z.]+\/maps\//i.test(u) && /query_place_id=/.test(u)) return { url: u, how: 'place', usedSubjectCity: false };
+    if (/^https:\/\/(www\.)?google\.[a-z.]+\/maps\//i.test(u) && /query_place_id=/.test(u)) {
+      if (stale(prov[k])) { addressChanged = true; continue; }
+      return { url: u, how: 'place', usedSubjectCity: false };
+    }
   }
   const lat = Number(c.lat), lon = Number(c.lon);
   if (clean(c.lat) && clean(c.lon) && isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
-    return { url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(lat + ',' + lon), how: 'pin', usedSubjectCity: false };
+    if (stale(prov.lat)) addressChanged = true;
+    else return { url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(lat + ',' + lon), how: 'pin', usedSubjectCity: false };
   }
   const street = clean(c.address);
   let city = clean(c.city), st = clean(c.state), usedSubjectCity = false;
@@ -999,9 +1040,12 @@ function pvCompMapsLink(c) {
   }
   // A city field already holding the state ("Austin, TX, 78753") is not given it twice.
   if (st && new RegExp('\\b' + st.replace(/[^A-Za-z]/g, '') + '\\b', 'i').test(city)) st = '';
-  if (!clean(c.name) && !street) return { url: '', usedSubjectCity: false };
-  const q = [clean(c.name), street, city, st].filter(Boolean).join(', ');
-  return { url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q), how: 'search', usedSubjectCity };
+  if (!clean(c.name) && !street) return { url: '', usedSubjectCity: false, addressChanged };
+  // The comp's own zip too (2026-12-04), unless the city field already holds it.
+  let zip = clean(c.zip);
+  if (zip && city.includes(zip)) zip = '';
+  const q = [clean(c.name), street, city, [st, zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  return { url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q), how: 'search', usedSubjectCity, addressChanged };
 }
 
 function pvCompCardHtml(c) {
@@ -1015,6 +1059,7 @@ function pvCompCardHtml(c) {
     ? `<a href="${esc(maps.url)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>`
       + (maps.how === 'place' ? ' <span class="pv-ago">the exact place the comp search found</span>'
         : maps.how === 'pin' ? ' <span class="pv-ago">exact location from the comp search</span>'
+        : maps.addressChanged ? ' <span class="pv-ago">searched by the edited address — the old map point was dropped</span>'
         : maps.usedSubjectCity ? ' <span class="pv-ago">searched with the subject’s city</span>' : ' <span class="pv-ago">searched by name and address</span>')
     : '<span class="pv-ago">no name or address to search</span>'));
   if (String(c.source || '').trim()) out.push(pvRow('Comp source', esc(c.source)));
