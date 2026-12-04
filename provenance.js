@@ -942,12 +942,35 @@ function pvPlanList(plans) {
   plans.forEach(p => seen.set(p, (seen.get(p) || 0) + 1));
   return Array.from(seen, ([p, n]) => n > 1 ? p + ' ×' + n : p).join(', ');
 }
+/** Google Maps search for the comp: name + street + city / state (the comp's,
+    else the subject's — most comps carry only a street). { url, usedSubjectCity }. */
+function pvCompMapsLink(c) {
+  const clean = x => String(x || '').trim();
+  const street = clean(c.address);
+  let city = clean(c.city), st = clean(c.state), usedSubjectCity = false;
+  if (!city) {
+    const s = (STATE && STATE.subject) || {};
+    city = clean(s.city); st = st || clean(s.state);
+    usedSubjectCity = !!city;
+  }
+  // A city field already holding the state ("Austin, TX, 78753") is not given it twice.
+  if (st && new RegExp('\\b' + st.replace(/[^A-Za-z]/g, '') + '\\b', 'i').test(city)) st = '';
+  if (!clean(c.name) && !street) return { url: '', usedSubjectCity: false };
+  const q = [clean(c.name), street, city, st].filter(Boolean).join(', ');
+  return { url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q), usedSubjectCity };
+}
+
 function pvCompCardHtml(c) {
   const out = ['<div class="pv-sep pv-sep0">This comp</div>'];
   const addr = pvCompAddress(c);
   out.push(pvRow('Address', addr ? esc(addr) : '<span class="pv-ago">not saved</span>'));
   out.push(pvRow('Website', pvLinkOrNot(c.website)));
   out.push(pvRow('Apartments.com', pvLinkOrNot(c.apartments_url)));
+  const maps = pvCompMapsLink(c);
+  out.push(pvRow('Google Maps', maps.url
+    ? `<a href="${esc(maps.url)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>`
+      + (maps.usedSubjectCity ? ' <span class="pv-ago">searched with the subject’s city</span>' : '')
+    : '<span class="pv-ago">no name or address to search</span>'));
   if (String(c.source || '').trim()) out.push(pvRow('Comp source', esc(c.source)));
   // Asking rents: one group per distinct source record.
   const rows = (c.unitMix || []).filter(r => pvFilled(r.ask_rent) && Number(r.ask_rent) > 0);
