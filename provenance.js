@@ -243,6 +243,38 @@ function pvMatchUnits(rows, entries) {
   return out;
 }
 
+/** "14814 Perthshire Rd, Houston, TX 77079" -> {street, city, state, zip}; {} when it is not that shape. */
+function pvSplitFullAddress(s) {
+  const m = /^\s*([^,]+),\s*([^,]+?),\s*([A-Za-z]{2})\.?(?:\s+(\d{5})(?:-\d{4})?)?\s*(?:,\s*(?:USA|United States))?\s*$/.exec(String(s || ''));
+  return m ? { street: m[1].trim(), city: m[2].trim(), state: m[3].toUpperCase(), zip: m[4] || '' } : {};
+}
+/* City / state / zip and the map point (2026-12-04). The COMPS address cell holds
+   the street only, so these come from the skill's results file: its city / state
+   fields, else the full "street, city, ST zip" address; lat / lon as found. Only
+   BLANK fields are filled — a value typed in the tracker is never replaced. */
+function pvFillCompLocation(c, fields) {
+  const fv = k => (fields[k] && fields[k].value != null) ? String(fields[k].value).trim() : '';
+  const addrKey = fields.address ? 'address' : (fields.full_address ? 'full_address' : '');
+  const full = addrKey ? pvSplitFullAddress(fv(addrKey)) : {};
+  const theirCity = fv('city') || full.city || '';
+  const norm = x => String(x || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (String(c.city || '').trim() && theirCity && norm(c.city) !== norm(theirCity)) return;   // a different place: fill nothing
+  const fill = (key, val, srcKey, basis) => {
+    if (!val || String(c[key] || '').trim()) return;
+    c[key] = val;
+    c.prov = c.prov || {};
+    if (!c.prov[key] || basis) c.prov[key] = pvRec(fields[srcKey] || {}, basis ? { basis } : undefined);
+  };
+  fill('city', fv('city') || full.city, fv('city') ? 'city' : addrKey, fv('city') ? '' : 'read from the full address');
+  fill('state', (fv('state') || full.state || '').toUpperCase(), fv('state') ? 'state' : addrKey, fv('state') ? '' : 'read from the full address');
+  fill('zip', fv('zip') || full.zip, fv('zip') ? 'zip' : addrKey, fv('zip') ? '' : 'read from the full address');
+  const lat = Number(fv('lat') || fv('latitude')), lon = Number(fv('lon') || fv('lng') || fv('longitude'));
+  if (isFinite(lat) && isFinite(lon) && lat && lon && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+    fill('lat', String(lat), fv('lat') ? 'lat' : 'latitude', '');
+    fill('lon', String(lon), fv('lon') ? 'lon' : (fv('lng') ? 'lng' : 'longitude'), '');
+  }
+}
+
 function pvApplyComp(c, jc, bandIdx, stats) {
   c.prov = {};
   const fields = jc.fields || {};
@@ -287,6 +319,7 @@ function pvApplyComp(c, jc, bandIdx, stats) {
   if (!c.website && fields.website && fields.website.value) c.website = String(fields.website.value);
   if (!c.hellodata_id && jc.hellodata_id) c.hellodata_id = String(jc.hellodata_id);
   if (fields.apartments_url && fields.apartments_url.value) c.apartments_url = String(fields.apartments_url.value);
+  pvFillCompLocation(c, fields);
 
   const um = fields.unit_mix;
   if (um && Array.isArray(um.value) && Array.isArray(c.unitMix)) {
@@ -942,10 +975,21 @@ function pvPlanList(plans) {
   plans.forEach(p => seen.set(p, (seen.get(p) || 0) + 1));
   return Array.from(seen, ([p, n]) => n > 1 ? p + ' ×' + n : p).join(', ');
 }
-/** Google Maps search for the comp: name + street + city / state (the comp's,
-    else the subject's — most comps carry only a street). { url, usedSubjectCity }. */
+/** Google Maps link for the comp. Best first (2026-12-04): the exact place the comp
+    search found (a Maps place link in its address / name record), then its
+    coordinates, then a search on name + street + city / state (the comp's, else
+    the subject's). { url, how: 'place' | 'pin' | 'search', usedSubjectCity }. */
 function pvCompMapsLink(c) {
   const clean = x => String(x || '').trim();
+  const prov = c.prov || {};
+  for (const k of ['address', 'name']) {
+    const u = pvSafeUrl(prov[k] && prov[k].url);
+    if (/^https:\/\/(www\.)?google\.[a-z.]+\/maps\//i.test(u) && /query_place_id=/.test(u)) return { url: u, how: 'place', usedSubjectCity: false };
+  }
+  const lat = Number(c.lat), lon = Number(c.lon);
+  if (clean(c.lat) && clean(c.lon) && isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+    return { url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(lat + ',' + lon), how: 'pin', usedSubjectCity: false };
+  }
   const street = clean(c.address);
   let city = clean(c.city), st = clean(c.state), usedSubjectCity = false;
   if (!city) {
@@ -957,7 +1001,7 @@ function pvCompMapsLink(c) {
   if (st && new RegExp('\\b' + st.replace(/[^A-Za-z]/g, '') + '\\b', 'i').test(city)) st = '';
   if (!clean(c.name) && !street) return { url: '', usedSubjectCity: false };
   const q = [clean(c.name), street, city, st].filter(Boolean).join(', ');
-  return { url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q), usedSubjectCity };
+  return { url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q), how: 'search', usedSubjectCity };
 }
 
 function pvCompCardHtml(c) {
@@ -969,7 +1013,9 @@ function pvCompCardHtml(c) {
   const maps = pvCompMapsLink(c);
   out.push(pvRow('Google Maps', maps.url
     ? `<a href="${esc(maps.url)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>`
-      + (maps.usedSubjectCity ? ' <span class="pv-ago">searched with the subject’s city</span>' : '')
+      + (maps.how === 'place' ? ' <span class="pv-ago">the exact place the comp search found</span>'
+        : maps.how === 'pin' ? ' <span class="pv-ago">exact location from the comp search</span>'
+        : maps.usedSubjectCity ? ' <span class="pv-ago">searched with the subject’s city</span>' : ' <span class="pv-ago">searched by name and address</span>')
     : '<span class="pv-ago">no name or address to search</span>'));
   if (String(c.source || '').trim()) out.push(pvRow('Comp source', esc(c.source)));
   // Asking rents: one group per distinct source record.

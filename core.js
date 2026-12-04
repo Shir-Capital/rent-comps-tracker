@@ -670,6 +670,7 @@ function newComp() {
     wd_type: '', util_structure: '', reno_level: '',
     source: '', hellodata_id: '',
     phone: '', contact_name: '', website: '',
+    lat: '', lon: '',            // from the comp search's results file (2026-12-04): the exact map point
     visited_at: '', visited_by: '',
     unitMix: [],
     physical: blankPhysical(),
