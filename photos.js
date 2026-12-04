@@ -275,6 +275,7 @@ async function phLoad(comp) {
       `'${phLit(folderId)}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,
       'id,name');
     const byName = new Map(subs.map(f => [String(f.name).toLowerCase(), f]));
+    byName.delete(PH_REMOVED_FOLDER.toLowerCase());   // photos removed from the site, kept in Drive
 
     PH.plans = [];
     for (const p of plans) {
@@ -420,23 +421,120 @@ async function phAccept(target, fileList) {
   }
 }
 
+/* ------------------------------------------------ deleting a photo (2026-12-04)
+   The ✕ on a photo asks what to do. The site shows exactly what is in the Drive
+   folder, so there is no "delete from Drive, keep on the site":
+     'site' — move the file into "_Removed photos" beside it, renamed
+              "<name> (removed <date time>)": out of the slot for the app AND the
+              photo populator, still in Drive for anyone who wants it back;
+     'both' — the Drive bin (restorable for 30 days). */
+const PH_REMOVED_FOLDER = '_Removed photos';
+
+function phStamp() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + p(d.getMinutes());
+}
+
+/** Resolves 'site' | 'both' | null (cancelled). */
+function phDeleteDialog(what) {
+  return new Promise(resolve => {
+    const back = document.createElement('div');
+    back.className = 'ph-dlg-back';
+    back.innerHTML = `<div class="ph-dlg" role="dialog" aria-modal="true" aria-labelledby="ph-dlg-t">
+        <h3 id="ph-dlg-t">Delete this photo?</h3>
+        <p class="ph-dlg-what">${esc(what || '')}</p>
+        <button type="button" class="ph-dlg-b" data-ch="site"><b>Remove from the site</b>
+          <span>Keeps the file in Google Drive, moved to “${esc(PH_REMOVED_FOLDER)}” next to it. The slot is empty again.</span></button>
+        <button type="button" class="ph-dlg-b danger" data-ch="both"><b>Delete from the site and Google Drive</b>
+          <span>Moves the file to the Drive bin — restorable there for 30 days.</span></button>
+        <button type="button" class="ph-dlg-b cancel" data-ch="">Cancel</button>
+        <p class="ph-dlg-note">The site shows exactly what is in the Drive folder, so a photo cannot be deleted from Drive and still show here.</p>
+      </div>`;
+    const done = ch => {
+      document.removeEventListener('keydown', onKey, true);
+      back.remove();
+      resolve(ch || null);
+    };
+    const onKey = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); done(null); } };
+    back.addEventListener('click', ev => {
+      if (ev.target === back) return done(null);
+      const b = ev.target.closest && ev.target.closest('[data-ch]');
+      if (b) done(b.getAttribute('data-ch'));
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(back);
+    const first = back.querySelector('[data-ch="site"]');
+    if (first) first.focus();
+  });
+}
+
+/** Move a photo out of its slot / gallery into "_Removed photos" beside it, renamed so no slot name matches. */
+async function phMoveToRemoved(fileId) {
+  const meta = await driveGetMeta(fileId, 'id,name,parents');
+  const parent = (meta.parents || [])[0];
+  if (!parent) throw new Error('the photo has no folder');
+  const folder = await driveEnsureSubfolder(parent, PH_REMOVED_FOLDER);
+  const m = /^(.*?)(\.[a-z0-9]+)?$/i.exec(meta.name || 'photo');
+  const name = (m[1] || 'photo') + ' (removed ' + phStamp() + ')' + (m[2] || '');
+  await driveFetch('/drive/v3/files/' + phQ(fileId) + '?addParents=' + phQ(folder) + '&removeParents=' + phQ(parent)
+    + '&supportsAllDrives=true', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  });
+  return name;
+}
+
+/** Ask, then do it. Returns 'site' | 'both' when something changed, else null. */
+async function phRemovePhoto(fileId, what) {
+  if (!fileId) return null;
+  if (!driveConnected()) { toast('Connect Google Drive first — photos live in the deal folder'); return null; }
+  const choice = await phDeleteDialog(what);
+  if (!choice) return null;
+  try {
+    if (choice === 'site') {
+      await phMoveToRemoved(fileId);
+      toast('Removed from the site — the file is in “' + PH_REMOVED_FOLDER + '” in Drive', 5200);
+    } else {
+      await phTrash(fileId);
+      toast('Deleted — the file is in the Drive bin for 30 days', 5200);
+    }
+    PH.urls.delete(fileId);
+    return choice;
+  } catch (e) {
+    toast('Could not delete it: ' + ((e && e.message) || e), 6000);
+    return null;
+  }
+}
+
+/** After a photo changed outside tab 1 / tab 2 (the Market Rents ✕): make those cards read Drive again. */
+function phForgetAfterRemove(kind, compId) {
+  if (kind === 'subject') { PHS.state = 'idle'; return; }
+  if (PH.compId === compId) { PH.compId = null; PH.state = 'idle'; }
+}
+
+function phFileLabel(fileId) {
+  for (const s of PH_SLOTS) { const f = PH.slots[s.key]; if (f && f.id === fileId) return s.label + ' (' + f.name + ')'; }
+  for (const p of PH.plans) { const f = p.photos.find(x => x.id === fileId); if (f) return p.label + ' — ' + f.name; }
+  return '';
+}
+
 async function phDelete(fileId) {
   const comp = getComp(PH.compId);
   if (!comp || !fileId) return;
-  if (!confirm('Move this photo to the Drive bin?')) return;
-  try {
-    await phTrash(fileId);
-    PH.urls.delete(fileId);
-    toast('Photo moved to the Drive bin');
-    phForgetScreener('comp:' + comp.compId);
-    await phLoad(comp);
-  } catch (e) {
-    toast('Could not remove it: ' + ((e && e.message) || e));
-  }
+  const ch = await phRemovePhoto(fileId, (comp.name || 'Comp') + ' — ' + phFileLabel(fileId));
+  if (!ch) return;
+  phForgetScreener('comp:' + comp.compId);
+  await phLoad(comp);
   phPaint();
 }
 
 // ------------------------------------------------------------------ rendering
+
+/** The ✕ in a photo's top-right corner (2026-12-04): opens the delete dialog. */
+function phXHtml(fileId, label) {
+  return `<button type="button" class="ph-x ph-xtop" data-ph-del="${esc(fileId)}" title="Delete this photo…" aria-label="Delete the ${esc(label || '')} photo">✕</button>`;
+}
 
 function phZoneAttrs(target) {
   return `data-ph-kind="${esc(target.kind)}"`
@@ -459,9 +557,9 @@ function phSlotTileHtml(slot) {
 
   return `<div class="ph-tile${f ? ' has' : ''}${busy ? ' busy' : ''}" ${phZoneAttrs(target)}>
     <div class="ph-shot">${inner}</div>
+    ${f ? phXHtml(f.id, slot.label) : ''}
     <div class="ph-cap">
       <span class="ph-name">${esc(slot.label)}</span>
-      ${f ? `<button class="ph-x" data-ph-del="${esc(f.id)}" title="Move to Drive bin">✕</button>` : ''}
     </div>
     <input type="file" class="ph-input" accept="image/*" ${phZoneAttrs(target)} hidden />
   </div>`;
@@ -476,9 +574,9 @@ function phPlanBlockHtml(plan) {
       <div class="ph-shot">${url
         ? `<img src="${esc(url)}" alt="${esc(f.name)}" loading="lazy" />`
         : `<div class="ph-ph">loading…</div>`}</div>
+      ${phXHtml(f.id, f.name)}
       <div class="ph-cap">
         <span class="ph-name" title="${esc(f.name)}">${esc(f.name)}</span>
-        <button class="ph-x" data-ph-del="${esc(f.id)}" title="Move to Drive bin">✕</button>
       </div>
     </div>`;
   }).join('');
@@ -940,16 +1038,12 @@ async function phsAccept(target, fileList) {
 
 async function phsDelete(fileId) {
   if (!fileId) return;
-  if (!confirm('Move this photo to the Drive bin?')) return;
-  try {
-    await phTrash(fileId);
-    PH.urls.delete(fileId);
-    toast('Photo moved to the Drive bin');
-    phForgetScreener('subject');
-    await phsLoad();
-  } catch (e) {
-    toast('Could not remove it: ' + ((e && e.message) || e));
-  }
+  const slot = PHS_SLOTS.find(s => PHS.slots[s.key] && PHS.slots[s.key].id === fileId);
+  const f = slot ? PHS.slots[slot.key] : null;
+  const ch = await phRemovePhoto(fileId, 'Subject — ' + (slot ? slot.label + ' (' + f.name + ')' : 'photo'));
+  if (!ch) return;
+  phForgetScreener('subject');
+  await phsLoad();
   phsPaint();
 }
 
@@ -967,9 +1061,9 @@ function phsSlotTileHtml(slot) {
       : `<div class="ph-ph"><span class="ph-plus">＋</span><span>drop or tap</span></div>`;
   return `<div class="ph-tile${f ? ' has' : ''}${busy ? ' busy' : ''}" ${phZoneAttrs(target)}>
     <div class="ph-shot">${inner}</div>
+    ${f ? phXHtml(f.id, 'subject ' + slot.label) : ''}
     <div class="ph-cap">
       <span class="ph-name" title="${esc(f ? f.name : slot.file + '.jpg')}">${esc(slot.label)}</span>
-      ${f ? `<button class="ph-x" data-ph-del="${esc(f.id)}" title="Move to Drive bin">✕</button>` : ''}
     </div>
     <input type="file" class="ph-input" accept="image/*" ${phZoneAttrs(target)} hidden />
   </div>`;
@@ -1215,4 +1309,5 @@ window.PHOTOS = {
   subjectBodyHtml: phsBodyHtml, subjectCardHtml: phsCardHtml, subjectMount: phsMount,
   // Market Rents (screener.js)
   screenerDrop: phScreenerDrop, guardDrop: phGuardCardDrop,
+  removePhoto: phRemovePhoto, forgetAfterRemove: phForgetAfterRemove, REMOVED_FOLDER: PH_REMOVED_FOLDER,
 };

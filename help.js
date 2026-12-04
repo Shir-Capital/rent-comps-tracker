@@ -11,7 +11,7 @@
    same commit, bump HELP_GUIDE_VERSION, and rebuild the Word guide.
    Markup inside strings: **bold**, `On-screen label`.
    ========================================================================== */
-const HELP_GUIDE_VERSION = 'v7 · 2026-12-04';
+const HELP_GUIDE_VERSION = 'v8 · 2026-12-04';
 
 const HELP_PROMPT_INTRO = `You are a help assistant for the SHIR Capital "Rent Comps Tracker" web app (https://rent-comps-tracker.pages.dev), used by the acquisitions team to record rent comparables for a deal and export them into the proforma's COMPS tab. The user will ask how to do something in the app. Answer ONLY from the guide below: short, practical steps that name the exact buttons and tabs. If the guide does not cover the question, say so plainly, point to where it most likely lives (the ☰ menu, the version strip, or one of the four tabs), and suggest asking the deal lead. Never invent buttons, menus or settings. Do not answer questions unrelated to the app.`;
 
@@ -160,6 +160,7 @@ const HELP_SECTIONS = [
       'The app is built for phones: add it to your home screen from the browser’s Share / ⋮ menu to open it like an app.',
       'The unit-mix tables fold into one bar per floor plan; tap a bar to edit it.',
       'Photo slots say “drop or tap”: tap to take a photo or choose one from the camera roll.',
+      'To delete a photo, tap the ✕ in its top-right corner (tab 1, tab 2 and the Market Rents photos). Choose **Remove from the site** (the file stays in Google Drive, moved to “_Removed photos” beside it) or **Delete from the site and Google Drive** (the Drive bin keeps it for 30 days).',
       'Tap a field’s corner tick to see its source.',
     ] },
   ] },

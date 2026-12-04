@@ -83,6 +83,7 @@
     compIdx: 0,
     anchor: 0,
     photos: {},                    // cacheKey -> {slot: objectURL} | 'none'
+    photoIds: {},                  // cacheKey -> {slot: Drive file id} — for the ✕ (2026-12-04)
     photoBusy: {},
     photoUp: {},                   // 'subject:<slot>' / 'comp:<compId>:<slot>' -> true while uploading a drop
     photoComp: null,               // the comp whose strip is on screen (the drop target's owner)
@@ -301,12 +302,13 @@
         }
       }
 
-      const out = {};
+      const out = {}, ids = {};
       for (const s of PHOTO_SLOTS) {
         const hit = pickSlot(files, s);
         if (!hit) continue;
-        try { out[s] = await toObjectUrl(hit.id, hit.mimeType); } catch (e) { /* skip */ }
+        try { out[s] = await toObjectUrl(hit.id, hit.mimeType); ids[s] = { id: hit.id, name: hit.name }; } catch (e) { /* skip */ }
       }
+      SC.photoIds[key] = ids;
       SC.photos[key] = Object.keys(out).length ? out : 'none';
       return SC.photos[key];
     } catch (e) {
@@ -807,7 +809,10 @@
     const tiles = PHOTO_SLOTS.map(s => {
       const src = set && set !== 'none' ? set[s] : null;
       if (src) {
-        return `<div class="sc-shot"><img src="${src}" alt="${esc(s)}" loading="lazy" />
+        const del = side && window.PHOTOS && window.PHOTOS.removePhoto
+          ? `<button type="button" class="sc-x" data-scdel="${esc(side)}" data-scslot="${esc(s)}" title="Delete this photo…" aria-label="Delete the ${esc(s)} photo">✕</button>`
+          : '';
+        return `<div class="sc-shot"><img src="${src}" alt="${esc(s)}" loading="lazy" />${del}
           <div class="cap">${esc(s)}</div></div>`;
       }
       const pending = set == null;
@@ -942,6 +947,12 @@
       band.addEventListener('dragover', ev => ev.preventDefault());
       band.addEventListener('drop', ev => ev.preventDefault());
     }
+    $$('#phase-content [data-scdel]').forEach(b => {
+      b.onclick = ev => {
+        ev.preventDefault(); ev.stopPropagation();
+        removeStripPhoto(b.getAttribute('data-scdel'), b.getAttribute('data-scslot'));
+      };
+    });
     $$('#phase-content [data-scdrop]').forEach(el => {
       const side = el.getAttribute('data-scdrop'), slot = el.getAttribute('data-scslot');
       const send = files => dropPhoto(side, slot, files);
@@ -961,6 +972,24 @@
         if (files.length) send(files);
       };
     });
+  }
+
+  /* The ✕ on a filled tile (2026-12-04): photos.js asks "remove from the site" or "delete from the site and Drive",
+     then the strip reads Drive again, and tab 1 / tab 2 re-read on their next mount. */
+  async function removeStripPhoto(side, slot) {
+    const comp = side === 'comp' ? SC.photoComp : null;
+    if (side === 'comp' && !comp) return;
+    const key = side === 'subject' ? 'subject' : 'comp:' + comp.compId;
+    const f = (SC.photoIds[key] || {})[slot];
+    if (!f) { toast('That photo is no longer there — reload the photos'); return; }
+    const what = (side === 'subject' ? 'Subject' : (comp.name || 'Comp')) + ' — ' + slot + ' (' + f.name + ')';
+    const ch = await window.PHOTOS.removePhoto(f.id, what);
+    if (!ch) return;
+    delete SC.photos[key];
+    delete SC.photoIds[key];
+    window.PHOTOS.forgetAfterRemove(side, comp ? comp.compId : '');
+    if (side === 'subject' || SC.photoComp === comp) repaintStrip(side);
+    if (CURRENT_PHASE === 3 && showPhotos()) loadPhotos(side === 'comp' ? comp : null);
   }
 
   async function dropPhoto(side, slot, files) {

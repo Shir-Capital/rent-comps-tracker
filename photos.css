@@ -162,6 +162,45 @@
 }
 :is(#ph-card, #phs-card) .ph-x:hover { color: var(--err); background: var(--err-bg); }
 
+/* The ✕ in a photo's top-right corner (2026-12-04). A 24 px white disc on the
+   photo; the button itself is 36 px so a thumb can hit it. */
+:is(#ph-card, #phs-card) .ph-tile { position: relative; }
+:is(#ph-card, #phs-card) .ph-x.ph-xtop {
+  position: absolute; top: 0; right: 0; z-index: 2;
+  width: 36px; height: 36px; margin: 0; padding: 0;
+  display: grid; place-items: center; background: transparent; border-radius: 0 8px 0 8px;
+}
+:is(#ph-card, #phs-card) .ph-x.ph-xtop::before {
+  content: ''; position: absolute; top: 5px; right: 5px; width: 24px; height: 24px; border-radius: 50%;
+  background: rgba(255, 255, 255, .94); box-shadow: 0 1px 3px rgba(15, 23, 42, .3); z-index: -1;
+}
+:is(#ph-card, #phs-card) .ph-x.ph-xtop { color: #334155; font-size: 12px; font-weight: 700; padding: 0 0 2px 2px; }
+:is(#ph-card, #phs-card) .ph-x.ph-xtop:hover { background: transparent; color: var(--err); }
+:is(#ph-card, #phs-card) .ph-x.ph-xtop:hover::before { background: var(--err-bg); }
+
+/* The delete dialog (photos.js phDeleteDialog) — shared by tab 1, tab 2 and Market Rents. */
+.ph-dlg-back {
+  position: fixed; inset: 0; z-index: 2000; background: rgba(15, 23, 42, .45);
+  display: grid; place-items: center; padding: 16px;
+}
+.ph-dlg {
+  width: min(420px, 100%); background: var(--card, #fff); color: var(--ink, #0f172a); border-radius: 12px;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, .35); padding: 16px 16px 12px;
+}
+.ph-dlg h3 { margin: 0 0 4px; font-size: 17px; color: var(--navy, #1d2d47); }
+.ph-dlg-what { margin: 0 0 12px; font-size: 13px; color: var(--muted, #64748b); overflow-wrap: anywhere; }
+.ph-dlg-b {
+  display: block; width: 100%; text-align: left; margin: 0 0 8px; padding: 10px 12px; min-height: 44px;
+  border: 1px solid var(--line, #cbd5e1); border-radius: 8px; background: #fff; cursor: pointer; font: inherit;
+}
+.ph-dlg-b b { display: block; font-size: 14.5px; }
+.ph-dlg-b span { display: block; font-size: 12.5px; color: var(--muted, #64748b); margin-top: 2px; }
+.ph-dlg-b:hover, .ph-dlg-b:focus-visible { border-color: var(--navy, #1d2d47); background: #f8fafc; }
+.ph-dlg-b.danger b { color: #b91c1c; }
+.ph-dlg-b.danger:hover, .ph-dlg-b.danger:focus-visible { border-color: #b91c1c; background: #fef2f2; }
+.ph-dlg-b.cancel { text-align: center; font-weight: 600; }
+.ph-dlg-note { margin: 4px 0 0; font-size: 11.5px; color: var(--muted, #64748b); }
+
 /* ------------------------------------------------------------- plan galleries */
 :is(#ph-card, #phs-card) .ph-plan {
   border: 1px solid var(--line);

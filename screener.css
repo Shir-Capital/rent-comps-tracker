@@ -313,7 +313,19 @@ table.sc-arow tr:hover td { background: #fafbfd; }
 }
 .sc-phead .cov { text-transform: none; letter-spacing: .02em; font-weight: 600; }
 .sc-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.sc-shot { border: 1px solid var(--line); border-radius: 5px; overflow: hidden; background: #f8fafc; }
+.sc-shot { border: 1px solid var(--line); border-radius: 5px; overflow: hidden; background: #f8fafc; position: relative; }
+/* The ✕ in a filled photo's top-right corner (2026-12-04): 36 px to hit, a 22 px disc to see. */
+.sc-shot .sc-x {
+  position: absolute; top: 0; right: 0; width: 36px; height: 36px; border: 0; padding: 0 0 2px 2px; margin: 0;
+  background: transparent; cursor: pointer; display: grid; place-items: center; z-index: 2;
+  color: #334155; font-size: 11.5px; font-weight: 700; font-family: inherit;
+}
+.sc-shot .sc-x::before {
+  content: ''; position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; border-radius: 50%;
+  background: rgba(255, 255, 255, .94); box-shadow: 0 1px 3px rgba(15, 23, 42, .3); z-index: -1;
+}
+.sc-shot .sc-x:hover { color: #b91c1c; }
+.sc-shot .sc-x:hover::before { background: #fef2f2; }
 .sc-shot img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
 .sc-shot .cap {
   font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted);
