@@ -238,7 +238,7 @@ const UMIX_COMP_EXTRA = [
      different thing depending on whether the unit is renovated. Tracker-only —
      the COMPS unit rows have no finish column — but it rides the export and the
      Unit Mix sheet, so a reviewer can see which quotes are comparable. */
-  { key: 'status',     label: 'Status',   type: 'select', options_ref: 'unitStatus', note: 'Finish level of the units being quoted. Tracker-only: the COMPS tab has no per-plan finish cell, but it travels in the export JSON and the Unit Mix sheet so a renovated quote is not read as an original one.' },
+  { key: 'status',     label: 'Status',   type: 'select', options_ref: 'unitStatus', note: 'Finish level of the units being quoted (Original / Partial / Reno). Template v81 and later have a Finish column (O / P / R) in each comp block: Import from Proforma reads it, and the Market Rents comp list shows it. It also travels in the export JSON and the Unit Mix sheet so a renovated quote is not read as an original one.' },
   /* Short label because it is now a column heading, printed once above the
      table rather than beside each input. The example lives in the tooltip. */
   { key: 'concession', label: 'Concession', type: 'text', note: 'Per-plan concession as advertised, e.g. "1 mo free". Free text — the property-level Concession $ on Property Basics is what reaches the COMPS tab.' },

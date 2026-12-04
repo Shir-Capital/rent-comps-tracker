@@ -8,7 +8,8 @@
    ========================================================================= */
 
 .screener { font-variant-numeric: tabular-nums; }
-.screener .sc-split { display: grid; grid-template-columns: 1fr 1fr; }
+/* 2/5 subject : 3/5 comps (owner, 2026-12-04; 1/3 : 2/3 was tried first) — the comp list needs the room. */
+.screener .sc-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .screener .sc-side { background: var(--card); min-width: 0; display: flex; flex-direction: column; }
 .screener .sc-side.left { border-right: 2px solid #cbd5e1; }
 
@@ -146,6 +147,23 @@ table.sc-iutab tr.man td:last-child { text-decoration: none; }
 /* Nine rows visible, scroll for the rest — the same count a COMPS section holds.
    9 * 22px + 20px sticky header (was 27px rows, 267px, before 2026-11-19). */
 .sc-scroll9 { max-height: 218px; }
+/* The comp list (2026-12-04): every comp's plans of the unit type. */
+.sc-scrolllist { max-height: 330px; }
+table.sc-list th[data-scsort] { cursor: pointer; user-select: none; white-space: nowrap; }
+table.sc-list th[data-scsort]:hover { color: #0f172a; }
+table.sc-list th.on { color: #1e40af; }
+table.sc-list tbody tr[data-sclist] { cursor: pointer; }
+table.sc-list tbody tr.hov { background: #f1f5f9; }
+table.sc-list tbody tr.pin { background: #eef4ff; }
+table.sc-list tbody tr.pin td { border-bottom-color: #c9dcff; }
+table.sc-list td.prop { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+table.sc-list td.fin { font-weight: 600; color: #475569; }
+.sc-cdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: #f59e0b; }
+.sc-cdot.direct { background: #2563eb; }
+.sc-cdot.aspirational { background: #16a34a; }
+.sc-cdot.inferior { background: #dc2626; }
+.sc-focus { font-size: 11.5px; color: #64748b; margin-top: 4px; }
+.sc-focus b { color: #0f172a; }
 
 table.sc-mix { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.sc-mix th {

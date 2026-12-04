@@ -87,6 +87,7 @@
     photoBusy: {},
     photoUp: {},                   // 'subject:<slot>' / 'comp:<compId>:<slot>' -> true while uploading a drop
     photoComp: null,               // the comp whose strip is on screen (the drop target's owner)
+    sort: { key: 'near', dir: 1 }, // the comp list's sort (2026-12-04): 'near' = closest SF to the anchor plan
   };
 
   // ---------------------------------------------------------------- helpers
@@ -446,14 +447,16 @@
       (owner, 2026-12-04) to give the comp name the room; n / N counts the REAL
       comps with this unit type only — Internal is never numbered, it keeps its
       own labelled button (and shows "– / N" while it is open). */
+  /* The comp side's top-right controls (2026-12-04): every comp is in one list,
+     so there is no ◀ ▶ — a count, and the Internal toggle (the subject's own
+     recent leases) with its way back to the list. */
   function cycleHtml(list, c, key) {
     const real = list.filter(x => !isInternal(x));
-    const at = isInternal(c) ? '–' : String(real.indexOf(c) + 1);
+    const plans = real.reduce((a, x) => a + compRowsFor(x, key).length, 0);
+    const onInt = isInternal(c);
     return `<div class="sc-cyc">
-        <button id="sc-prev" title="Previous comp with this unit type" aria-label="Previous comp">◀</button>
-        <span class="pos" title="${isInternal(c) ? 'Internal (not numbered) — ' : ''}${real.length} comp${real.length === 1 ? '' : 's'} with ${esc(bucketShortOf(key))}">${at} / ${real.length}</span>
-        <button id="sc-next" title="Next comp with this unit type" aria-label="Next comp">▶</button>
-        ${internalAllowed() ? `<button id="sc-int" class="sc-intbtn${isInternal(c) ? ' on' : ''}" title="The subject's own recent leases, from the rent roll">Internal</button>` : ''}
+        <span class="pos" title="${real.length} comp${real.length === 1 ? '' : 's'} with ${esc(bucketShortOf(key))}">${real.length} comp${real.length === 1 ? '' : 's'} · ${plans} plan${plans === 1 ? '' : 's'}</span>
+        ${internalAllowed() ? `<button id="sc-int" class="sc-intbtn${onInt ? ' on' : ''}" title="${onInt ? 'Back to the list of every comp' : 'The subject’s own recent leases, from the rent roll'}">${onInt ? '← All comps' : 'Internal'}</button>` : ''}
       </div>`;
   }
 
@@ -589,49 +592,28 @@
       </div>${list2}`;
   }
 
-  function compPaneHtml() {
-    const key = SC.bucket;
-    const list = cycleFor(key);
-    const all = sortedComps();
+  /** Finish of a comp floor plan as its COMPS code: Original / Partial / Reno -> O / P / R. */
+  function finishCode(v) {
+    const t = String(v || '').trim().toLowerCase();
+    return /^r/.test(t) ? 'R' : /^p/.test(t) ? 'P' : /^o|^c/.test(t) ? 'O' : '';
+  }
+  const FINISH_WORD = { O: 'Original (classic)', P: 'Partial', R: 'Reno (renovated)' };
 
-    if (SC.compIdx >= list.length) SC.compIdx = 0;
-    const c = list[SC.compIdx];
-    if (!c) return '<div class="sc-empty"><span>No comp has this unit type yet.</span></div>';   // ExStay: no internal comp to fall back on
-    if (isInternal(c)) return internalPaneHtml(list);
+  /** The pinned comp (the clicked row's property; the first comp by default). */
+  function pinnedComp(list) {
+    const real = list.filter(x => !isInternal(x));
+    return real[SC.compIdx] || real[0] || null;
+  }
+
+  /** Header over the list: the property whose photos and attributes are shown below. */
+  function compHeadHtml(c, list, hovering) {
+    if (!c) return '';
+    const key = SC.bucket;
     const meta = categoryMeta(c.category);
     const vac = num(c.vacancy_pct);
-    const dists = all.map(x => num(x.distance_miles)).filter(v => v > 0);
+    const dists = sortedComps().map(x => num(x.distance_miles)).filter(v => v > 0);
     const allSameDist = dists.length > 2 && new Set(dists).size === 1;
-
-    const rows = compRowsFor(c, key).slice();
-    const anchor = subjectRowsFor(key)[SC.anchor] || null;
-    const aSf = anchor ? num(anchor.sqft) : 0;
-    const aRent = anchor ? num(anchor.current_rent) : 0;
-    if (aSf > 0) rows.sort((x, y) => Math.abs(num(x.sqft) - aSf) - Math.abs(num(y.sqft) - aSf));
-    const nearest = rows.length && aSf > 0 ? rows[0] : null;
-
-    const body = rows.map(r => {
-      const ask = num(r.ask_rent);
-      const d = aRent > 0 && ask > 0 ? ask - aRent : null;
-      const sf = num(r.sqft);
-      const cu = 'unit:comp:' + c.compId + ':' + r.id;
-      return `<tr>
-        <td class="l plan" ${pv(cu, 'plan')}>${esc(r.plan || '—')}${r === nearest ? ' <span class="sc-near">NEAREST</span>' : ''}</td>
-        <td ${pv(cu, 'sqft')}>${sf ? int(sf) : '—'}</td>
-        <td ${pv(cu, 'count')}>${r.count ? int(num(r.count)) : '—'}</td>
-        <td class="rent" ${pv(cu, 'ask_rent')}>${ask > 0 ? money(ask) : '—'}</td>
-        <td class="psf">${ask > 0 && sf > 0 ? '$' + (ask / sf).toFixed(2) : '—'}</td>
-        <td><span class="sc-dlt ${d == null ? 'flat' : (d > 0 ? 'up' : (d < 0 ? 'dn' : 'flat'))}">${
-          d == null ? '—' : (d > 0 ? '+' : '−') + money(Math.abs(d)).slice(1)}</span></td>
-      </tr>`;
-    }).join('');
-
-    const askAvg = weightedBy(rows, r => num(r.ask_rent));
-    const subjAvg = weightedBy(subjectRowsFor(key), r => num(r.current_rent), r => occupiedOf(r));
-    const gap = askAvg > 0 && subjAvg > 0 ? askAvg - subjAvg : 0;
-
-    return `<div class="sc-head">
-        <div class="sc-htop">
+    return `<div class="sc-htop">
           <span class="sc-tag ${esc(c.category || 'untyped')}">${esc(meta ? meta.label : 'Untyped')}</span>
           ${compNameHtml(c)}
           <div class="sc-facts">
@@ -641,16 +623,137 @@
           <span ${pv('comp:' + c.compId, 'vacancy_pct')}${vac > 30 ? ' class="flag"' : ''}>${c.vacancy_pct !== '' && c.vacancy_pct != null ? vac + '% vac' : '—'}${vac > 30 ? ' ⚑' : ''}</span>
           </div>
           ${cycleHtml(list, c, key)}
-        </div></div>
-      <div class="sc-body sc-scroll9"><table class="sc-mix">
-        <thead><tr><th class="l">Plan</th><th>SF</th><th>#</th><th>Ask</th><th>$/SF</th>
-          <th>Δ vs anchor</th></tr></thead><tbody>${body}</tbody></table></div>
+        </div>
+        <div class="sc-focus">${hovering ? 'Previewing' : 'Showing'} <b>${esc(c.name || '(unnamed)')}</b> below — ${hovering
+          ? 'move off the list to go back, click to keep it' : 'point at a row to preview another property, click to keep it'}</div>`;
+  }
+
+  /* THE COMP LIST (owner, 2026-12-04): every comp's floor plans of this unit type
+     in one running list, with the property, its distance, year and finish as
+     columns. Pointing at a row previews that property's photos, header and
+     attributes; clicking pins it. Sorted by closeness to the anchor plan's SF by
+     default; any column header sorts by it. */
+  function listPaneHtml(list) {
+    const key = SC.bucket;
+    const real = list.filter(x => !isInternal(x));
+    const pinned = pinnedComp(list);
+    const anchor = subjectRowsFor(key)[SC.anchor] || null;
+    const aSf = anchor ? num(anchor.sqft) : 0;
+    const aRent = anchor ? num(anchor.current_rent) : 0;
+    const catRank = { direct: 0, aspirational: 1, inferior: 2 };
+
+    const items = [];
+    real.forEach((c, ci) => compRowsFor(c, key).forEach(r => {
+      const sf = num(r.sqft), ask = num(r.ask_rent);
+      items.push({ c, ci, r, sf, ask, psf: ask > 0 && sf > 0 ? ask / sf : 0,
+        d: aRent > 0 && ask > 0 ? ask - aRent : null, fin: finishCode(r.status),
+        dist: num(c.distance_miles), year: num(c.year_built) });
+    }));
+    const srt = SC.sort || { key: 'near', dir: 1 };
+    const blankLast = (x, y, get) => {
+      const a = get(x), b = get(y);
+      const ea = a === '' || a == null || a === 0, eb = b === '' || b == null || b === 0;
+      if (ea !== eb) return ea ? 1 : -1;
+      if (ea) return 0;
+      return (typeof a === 'string' ? a.localeCompare(b) : a - b) * srt.dir;
+    };
+    const GET = {
+      near: x => aSf > 0 && x.sf > 0 ? Math.abs(x.sf - aSf) + 0.001 : 0,
+      prop: x => String(x.c.name || '').toLowerCase(), dist: x => x.dist, year: x => x.year,
+      plan: x => String(x.r.plan || '').toLowerCase(), fin: x => x.fin, sf: x => x.sf,
+      ask: x => x.ask, psf: x => x.psf, dlt: x => (x.d == null ? '' : x.d + 1e6),
+    };
+    const get = GET[srt.key] || GET.near;
+    items.sort((x, y) => blankLast(x, y, get)
+      || ((catRank[x.c.category] == null ? 3 : catRank[x.c.category]) - (catRank[y.c.category] == null ? 3 : catRank[y.c.category]))
+      || x.ci - y.ci || x.sf - y.sf);
+
+    const th = (k, label, cls) => {
+      const on = srt.key === k;
+      return `<th class="${cls || ''}${on ? ' on' : ''}" data-scsort="${k}" title="Sort by ${esc(label)}">${esc(label)}${on ? (srt.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+    };
+    const body = items.map(x => {
+      const c = x.c, r = x.r;
+      const cu = 'unit:comp:' + c.compId + ':' + r.id;
+      const cls = (c === pinned ? 'pin' : '') + (x.fin ? '' : '');
+      return `<tr data-sclist="${esc(c.compId)}" class="${cls}">
+        <td class="l prop"><span class="sc-cdot ${esc(c.category || 'untyped')}"></span>${esc(c.name || '(unnamed)')}</td>
+        <td>${x.dist > 0 ? x.dist.toFixed(2) : '—'}</td>
+        <td>${esc(c.year_built || '—')}</td>
+        <td class="l plan" ${pv(cu, 'plan')}>${esc(r.plan || '—')}</td>
+        <td class="fin" ${pv(cu, 'status')} title="${esc(x.fin ? FINISH_WORD[x.fin] : 'Finish not known')}">${x.fin || '—'}</td>
+        <td ${pv(cu, 'sqft')}>${x.sf ? int(x.sf) : '—'}</td>
+        <td class="rent" ${pv(cu, 'ask_rent')}>${x.ask > 0 ? money(x.ask) : '—'}</td>
+        <td class="psf">${x.psf ? '$' + x.psf.toFixed(2) : '—'}</td>
+        <td><span class="sc-dlt ${x.d == null ? 'flat' : (x.d > 0 ? 'up' : (x.d < 0 ? 'dn' : 'flat'))}">${
+          x.d == null ? '—' : (x.d > 0 ? '+' : '−') + money(Math.abs(x.d)).slice(1)}</span></td>
+      </tr>`;
+    }).join('');
+
+    const rowsAll = items.map(x => x.r);
+    const rowsDirect = items.filter(x => x.c.category === 'direct').map(x => x.r);
+    const askAvg = weightedBy(rowsAll, r => num(r.ask_rent));
+    const askDirect = weightedBy(rowsDirect, r => num(r.ask_rent));
+    const subjAvg = weightedBy(subjectRowsFor(key), r => num(r.current_rent), r => occupiedOf(r));
+    const gap = askAvg > 0 && subjAvg > 0 ? askAvg - subjAvg : 0;
+
+    return `<div class="sc-head" id="sc-chead">${compHeadHtml(pinned, list, false)}</div>
+      <div class="sc-body sc-scrolllist"><table class="sc-mix sc-list">
+        <thead><tr>${th('prop', 'Property', 'l')}${th('dist', 'Mi')}${th('year', 'Year')}${th('plan', 'Plan', 'l')}${
+          th('fin', 'Finish')}${th('sf', 'SF')}${th('ask', 'Ask')}${th('psf', '$/SF')}${th('dlt', 'Δ vs anchor')}</tr></thead>
+        <tbody>${body || '<tr><td colspan="9" class="l">No comp has this unit type yet.</td></tr>'}</tbody></table></div>
       <div class="sc-foot">
         <div class="kv"><span class="k">Avg ask</span><span class="v">${askAvg > 0 ? money(askAvg) : '—'}</span></div>
-        <div class="kv"><span class="k">Avg SF</span><span class="v">${int(avgSfOf(rows))}</span></div>
+        <div class="kv"><span class="k">Direct avg</span><span class="v">${askDirect > 0 ? money(askDirect) : '—'}</span></div>
+        <div class="kv"><span class="k">Avg SF</span><span class="v">${int(avgSfOf(rowsAll))}</span></div>
         <div class="kv"><span class="k">vs subject</span><span class="v ${gap >= 0 ? 'up' : 'dn'}">${
           gap ? (gap > 0 ? '+' : '−') + money(Math.abs(gap)).slice(1) : '—'}</span></div>
       </div>`;
+  }
+
+  function compPaneHtml() {
+    const key = SC.bucket;
+    const list = cycleFor(key);
+    if (SC.compIdx >= list.length) SC.compIdx = 0;
+    const c = list[SC.compIdx];
+    if (!c) return '<div class="sc-empty"><span>No comp has this unit type yet.</span></div>';   // ExStay: no internal comp to fall back on
+    if (isInternal(c)) return internalPaneHtml(list);
+    return listPaneHtml(list);
+  }
+
+  /* Point at a row -> that property's photos, header and attributes; off the
+     list -> back to the pinned one. Repaints in place: a full render on every
+     row would drop the hover. */
+  function focusComp(compId) {
+    if (CURRENT_PHASE !== 3) return;
+    const list = cycleFor(SC.bucket);
+    const pinned = pinnedComp(list);
+    const c = (compId && list.find(x => !isInternal(x) && x.compId === compId)) || pinned;
+    if (!c || c === SC.photoComp) return;
+    SC.photoComp = c;
+    const hovering = c !== pinned;
+    $$('#sc-comp [data-sclist]').forEach(tr => tr.classList.toggle('hov', hovering && tr.getAttribute('data-sclist') === c.compId));
+    const head = $('#sc-chead');
+    if (head) { head.innerHTML = compHeadHtml(c, list, hovering); wireIntBtn(); }
+    if ($('#sc-cphotos')) { repaintStrip('comp'); loadPhotos(c); }
+    const a1 = $('#sc-cattr1'); if (a1) a1.innerHTML = primaryHtml(c, false);
+    const a2 = $('#sc-cattr2'); if (a2) a2.innerHTML = otherAttrsHtml(c, false);
+    if (typeof pvSchedule === 'function') pvSchedule();
+  }
+
+  /* Fetch every listed comp's photos once, one comp at a time, so pointing at a
+     row shows them at once. Stops when the unit type or tab changes. */
+  let prefetchGen = 0;
+  async function prefetchCompPhotos(list) {
+    const gen = ++prefetchGen;
+    const all = sortedComps();
+    for (const c of list.filter(x => !isInternal(x))) {
+      if (gen !== prefetchGen || CURRENT_PHASE !== 3) return;
+      const k = 'comp:' + c.compId;
+      if (SC.photos[k] != null || SC.photoBusy[k]) continue;
+      try { await resolvePhotos('comp', c, all.indexOf(c)); } catch (e) { /* the strip says so when shown */ }
+      if (gen === prefetchGen && SC.photoComp === c) repaintStrip('comp');
+    }
   }
 
   // --------------------------------------------------------- attribute band
@@ -883,7 +986,7 @@
         <div class="sc-side left"><div class="sc-photos" id="sc-sphotos">${
           photoStripHtml(SC.photos['subject'], 'Subject', 'subject')}</div></div>
         <div class="sc-side"><div class="sc-photos" id="sc-cphotos">${
-          comp ? photoStripHtml(SC.photos['comp:' + comp.compId], 'Comp', 'comp') : sameAsSubject}</div></div>
+          comp ? photoStripHtml(SC.photos['comp:' + comp.compId], 'Comp — ' + (comp.name || '(unnamed)'), 'comp') : sameAsSubject}</div></div>
       </div>` : ''}
       <div class="sc-legend">
         <b>Attributes</b>
@@ -895,16 +998,16 @@
       </div>
       <div class="sc-split sc-band3">
         <div class="sc-side left"><div class="sc-attrs col">${primaryHtml(STATE.subject, true)}</div></div>
-        <div class="sc-side"><div class="sc-attrs col">${comp ? primaryHtml(comp, false) : sameAsSubject}</div></div>
+        <div class="sc-side"><div class="sc-attrs col" id="sc-cattr1">${comp ? primaryHtml(comp, false) : sameAsSubject}</div></div>
       </div>
       ${other ? `<div class="sc-split sc-band3 sc-band3b">
         <div class="sc-side left"><div class="sc-attrs">${otherAttrsHtml(STATE.subject, true)}</div></div>
-        <div class="sc-side"><div class="sc-attrs">${comp ? otherAttrsHtml(comp, false) : ''}</div></div>
+        <div class="sc-side"><div class="sc-attrs" id="sc-cattr2">${comp ? otherAttrsHtml(comp, false) : ''}</div></div>
       </div>` : ''}
     </div>`;
 
     wire();
-    if (photos) { wirePhotoDrops(); loadPhotos(comp); }   // no Drive calls while the section is shut
+    if (photos) { wirePhotoDrops(); loadPhotos(comp); if (comp) prefetchCompPhotos(list); }   // no Drive calls while the section is shut
   }
 
   function loadPhotos(comp) {
@@ -933,7 +1036,7 @@
     const el = $(side === 'subject' ? '#sc-sphotos' : '#sc-cphotos');
     if (!el) return;
     if (side === 'subject') el.innerHTML = photoStripHtml(SC.photos['subject'], 'Subject', 'subject');
-    else if (SC.photoComp) el.innerHTML = photoStripHtml(SC.photos['comp:' + SC.photoComp.compId], 'Comp', 'comp');
+    else if (SC.photoComp) el.innerHTML = photoStripHtml(SC.photos['comp:' + SC.photoComp.compId], 'Comp — ' + (SC.photoComp.name || '(unnamed)'), 'comp');
     wirePhotoDrops();
   }
 
@@ -1016,6 +1119,7 @@
       b.onclick = () => {
         SC.bucket = b.getAttribute('data-scbkt');
         SC.compIdx = 0;
+        SC.listIdx = null;
         SC.anchor = anchorRowFor(SC.bucket);
         renderScreener();
       };
@@ -1058,8 +1162,28 @@
     };
     /* Internal comp controls. The two filters are saved on the record (and so
        pushed to Drive), like COMPS!T4 / W4 live in the workbook. */
-    const intBtn = $('#sc-int');
-    if (intBtn) intBtn.onclick = () => { SC.compIdx = cycleFor(SC.bucket).length - 1; renderScreener(); };
+    wireIntBtn();
+    /* The comp list: point = preview, click = pin, header = sort. */
+    $$('#sc-comp [data-sclist]').forEach(tr => {
+      tr.onmouseenter = () => focusComp(tr.getAttribute('data-sclist'));
+      tr.onclick = e => {
+        if (e.target && e.target.closest && e.target.closest('a')) return;
+        const real = cycleFor(SC.bucket).filter(x => !isInternal(x));
+        const i = real.findIndex(x => x.compId === tr.getAttribute('data-sclist'));
+        if (i >= 0) { SC.compIdx = i; renderScreener(); }
+      };
+    });
+    const tb = $('#sc-comp .sc-list tbody');
+    if (tb) tb.onmouseleave = () => focusComp(null);
+    $$('#sc-comp [data-scsort]').forEach(h => {
+      h.onclick = () => {
+        const k = h.getAttribute('data-scsort');
+        const cur = SC.sort || { key: 'near', dir: 1 };
+        // first click ascending (distance, year, SF, ask...) — a second click flips; a third goes back to "nearest SF"
+        SC.sort = cur.key !== k ? { key: k, dir: 1 } : (cur.dir > 0 ? { key: k, dir: -1 } : { key: 'near', dir: 1 });
+        renderScreener();
+      };
+    });
     const setInt = patch => {
       STATE.internalComp = Object.assign({}, internalCompSettings(), patch);
       saveState();
@@ -1128,6 +1252,22 @@
     };
   }
 
+  /** The Internal toggle: to the subject's own recent leases, and back to the list. */
+  function wireIntBtn() {
+    const intBtn = $('#sc-int');
+    if (!intBtn) return;
+    intBtn.onclick = () => {
+      const list = cycleFor(SC.bucket);
+      if (isInternal(list[SC.compIdx])) {
+        SC.compIdx = SC.listIdx != null && SC.listIdx < list.length - 1 ? SC.listIdx : 0;   // back to the pinned comp
+      } else {
+        SC.listIdx = SC.compIdx;
+        SC.compIdx = list.length - 1;
+      }
+      renderScreener();
+    };
+  }
+
   /** Repaint only what a market-rent edit changes, so the input keeps focus. */
   function repaintMarket() {
     const rows = subjectRowsFor(SC.bucket);
@@ -1180,6 +1320,6 @@
     compsWithBucket, anchorRowFor, marketOf, setMarketForPlan,
     syncBucketOverride, bucketRollup, proformaSeed, sanitizeFolderName,
     primary: PRIMARY, retired: SCHEMA.retiredAmenities || [], state: SC,
-    cycleFor, internal: INTERNAL,
+    cycleFor, internal: INTERNAL, finishCode, focusComp, pinnedComp,
   };
 })();

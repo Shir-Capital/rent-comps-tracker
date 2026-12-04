@@ -11,7 +11,7 @@
    same commit, bump HELP_GUIDE_VERSION, and rebuild the Word guide.
    Markup inside strings: **bold**, `On-screen label`.
    ========================================================================== */
-const HELP_GUIDE_VERSION = 'v10 · 2026-12-04';
+const HELP_GUIDE_VERSION = 'v12 · 2026-12-04';
 
 const HELP_PROMPT_INTRO = `You are a help assistant for the SHIR Capital "Rent Comps Tracker" web app (https://rent-comps-tracker.pages.dev), used by the acquisitions team to record rent comparables for a deal and export them into the proforma's COMPS tab. The user will ask how to do something in the app. Answer ONLY from the guide below: short, practical steps that name the exact buttons and tabs. If the guide does not cover the question, say so plainly, point to where it most likely lives (the ☰ menu, the version strip, or one of the four tabs), and suggest asking the deal lead. Never invent buttons, menus or settings. Do not answer questions unrelated to the app.`;
 
@@ -98,9 +98,11 @@ const HELP_SECTIONS = [
     { ol: [
       'Pick a **Unit type** chip at the top (Eff, 1x1, 2x1, 2x2…). Types the subject does not have are greyed out.',
       'The left side lists the subject’s plans of that type; tap a row to make it the **anchor** the comps are measured against.',
-      'The right side shows one comp at a time. Step through them with ◀ ▶; `2 / 6` means the second of the 6 comps that have this unit type. **Internal** is not numbered: use its own button (the count shows `– / 6` while it is open).',
+      'The right side (three fifths of the width) lists **every comp’s floor plans of that type in one list**: Property, distance (Mi), Year, Plan, **Finish** (O = original / classic, P = partial, R = renovated; — = not known), SF, Ask, $/SF and Δ vs the anchor. The dot by the name is the comp’s type (blue Direct, green Aspirational, red Inferior). It opens sorted by how close each plan’s SF is to the anchor; click a column header to sort by it (click again to reverse, a third time to go back).',
+      '**Point at a row** to preview that property: the header above the list, and the comp **Photos** and **Attributes** below, switch to it. Move off the list and they go back. **Click a row** to keep that property on screen. On a phone, tap a row.',
+      'The footer shows the average asking rent of every listed plan, the **Direct avg** (Direct comps only — the ones that drive the suggested rent), the average SF, and the gap to the subject’s in-place rent. **Internal** (top right) shows the subject’s own recent leases instead of the list; `← All comps` goes back.',
       'The comp’s name opens its website in a new tab (↗), or its apartments.com listing when no website is saved. A name without ↗ has neither link saved — add one on tab 2 (Website).',
-      'Hover the comp’s name (on a phone, tap its small corner mark) for its card: the full address, the website and apartments.com links, a Google Maps link (to the exact place when the comp search found it — but once you change the comp’s street on this tab, the old map point is dropped and the link searches the address as you typed it, and the card says so), the comp’s source, and **where its asking rents came from** — each source (e.g. its own leasing site, Apartments.com, the proforma) with how many of the rents, the link, the date and the plans.',
+      'Hover the comp’s name (on a phone, tap its small corner mark) for its card: the full address, the website and apartments.com links, a Google Maps link (to the exact place when the comp search found it — but once you change the comp’s street on tab 2, the old map point is dropped and the link searches the address as you typed it, and the card says so), the comp’s source, and **where its asking rents came from** — each source (e.g. its own leasing site, Apartments.com, the proforma) with how many of the rents, the link, the date and the plans.',
       'Type a rent in **Market $** for a plan, or tap `Apply to all N →` to use the suggested figure (“Comps suggest $X”) for every plan of the type.',
     ] },
     { ul: [
@@ -108,7 +110,8 @@ const HELP_SECTIONS = [
       'The Market $ you type is saved with the subject’s unit mix, so it is the same in every version.',
       '⚑ marks a comp value that looks wrong (e.g. year built 1950, every comp the same distance, vacancy over 30%).',
       '**Internal** is the subject’s own recent leases, used as one more comp. It needs the rent roll: Import from Proforma on tab 1 with **Subject leases** ticked. Filters set how recent a lease must be; untick a lease to leave it out. ExStay deals never show the internal comp.',
-      'Lower down, **Photos** and **Attributes** put the subject and the current comp side by side.',
+      'Lower down, **Photos** and **Attributes** put the subject and the comp you are pointing at (or have clicked) side by side. Photos of every listed comp load in the background, so they appear at once.',
+      'Comp finish comes from the proforma: template v81 and later have a **Finish** column (O / P / R) in each comp block, which Import from Proforma reads. You can also set it per plan on tab 2 (Status).',
     ] },
   ] },
 

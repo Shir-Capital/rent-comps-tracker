@@ -943,7 +943,8 @@ function pfReadComps(ws) {
       if (l && !(l in labels)) labels[l] = c;
     }
     const cU = labels['# units'], cSf = labels['sf'],
-          cOcc = labels['occ %'], cAsk = labels['ask $/mo'];
+          cOcc = labels['occ %'], cAsk = labels['ask $/mo'],
+          cFin = labels['finish'];                 // template v81+: O / P / R per comp floor plan (2026-12-04)
 
     const c = Object.assign({
       name, addr,
@@ -984,7 +985,8 @@ function pfReadComps(ws) {
         // drops whole comps — live files fill SF and Ask $/Mo and never touch
         // the '# Units' column.
         if (!sf && !ask) continue;
-        c.types.push({ bb: bd.bb, band: bd.label, units, sf, occ, ask });
+        const fin = cFin ? pfS(pfV(ws, r, cFin)).toUpperCase() : '';
+        c.types.push({ bb: bd.bb, band: bd.label, units, sf, occ, ask, fin: /^[OPR]$/.test(fin) ? fin : '' });
       }
     });
 
@@ -1389,6 +1391,8 @@ function pfToImport(det) {
       r.sqft = pfNumStr(t.sf); r.count = pfNumStr(t.units);
       r.occ_pct = t.occ ? pfPct(t.occ) : '';
       r.ask_rent = pfNumStr(t.ask, 0);
+      // COMPS Finish O / P / R (template v81+) -> the tracker's words. Blank = not known.
+      r.status = ({ O: 'Original', P: 'Partial', R: 'Reno' })[t.fin] || '';
       return r;
     });
 
