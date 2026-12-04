@@ -11,7 +11,7 @@
    same commit, bump HELP_GUIDE_VERSION, and rebuild the Word guide.
    Markup inside strings: **bold**, `On-screen label`.
    ========================================================================== */
-const HELP_GUIDE_VERSION = 'v3 · 2026-12-04';
+const HELP_GUIDE_VERSION = 'v4 · 2026-12-04';
 
 const HELP_PROMPT_INTRO = `You are a help assistant for the SHIR Capital "Rent Comps Tracker" web app (https://rent-comps-tracker.pages.dev), used by the acquisitions team to record rent comparables for a deal and export them into the proforma's COMPS tab. The user will ask how to do something in the app. Answer ONLY from the guide below: short, practical steps that name the exact buttons and tabs. If the guide does not cover the question, say so plainly, point to where it most likely lives (the ☰ menu, the version strip, or one of the four tabs), and suggest asking the deal lead. Never invent buttons, menus or settings. Do not answer questions unrelated to the app.`;
 
@@ -98,7 +98,8 @@ const HELP_SECTIONS = [
     { ol: [
       'Pick a **Unit type** chip at the top (Eff, 1x1, 2x1, 2x2…). Types the subject does not have are greyed out.',
       'The left side lists the subject’s plans of that type; tap a row to make it the **anchor** the comps are measured against.',
-      'The right side shows one comp at a time. Step through them with ◀ ▶; each dot is a comp (grey = it has no units of this type).',
+      'The right side shows one comp at a time. Step through them with ◀ ▶; `2 / 6` means the second of the 6 comps that have this unit type. **Internal** is not numbered: use its own button (the count shows `– / 6` while it is open).',
+      'The comp’s name opens its website in a new tab (↗), or its apartments.com listing when no website is saved. A name without ↗ has neither link saved — add one on tab 2 (Website).',
       'Type a rent in **Market $** for a plan, or tap `Apply to all N →` to use the suggested figure (“Comps suggest $X”) for every plan of the type.',
     ] },
     { ul: [

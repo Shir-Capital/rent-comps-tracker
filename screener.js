@@ -440,24 +440,40 @@
       </div>`;
   }
 
-  /** ◀ n / N ▶ + one dot per comp (+ the internal comp) + the Internal jump. */
+  /** ◀ n / N ▶ + the Internal jump. The one-dot-per-comp strip was dropped
+      (owner, 2026-12-04) to give the comp name the room; n / N counts the REAL
+      comps with this unit type only — Internal is never numbered, it keeps its
+      own labelled button (and shows "– / N" while it is open). */
   function cycleHtml(list, c, key) {
-    const all = sortedComps();
-    const dots = all.map(x => {
-      const present = list.indexOf(x) !== -1;
-      return `<button class="sc-dot${x === c ? ' on' : ''}${present ? '' : ' absent'}"
-        ${present ? '' : 'disabled'} data-sccomp="${esc(x.compId)}"
-        title="${esc(x.name || 'comp')}${present ? '' : ' — no ' + esc(bucketShortOf(key))}"
-        aria-label="${esc(x.name || 'comp')}"></button>`;
-    }).join('') + (internalAllowed() ? `<button class="sc-dot int${isInternal(c) ? ' on' : ''}" data-sccomp="${INTERNAL.compId}"
-        title="Internal: the subject's own recent leases" aria-label="Internal comp"></button>` : '');
+    const real = list.filter(x => !isInternal(x));
+    const at = isInternal(c) ? '–' : String(real.indexOf(c) + 1);
     return `<div class="sc-cyc">
         <button id="sc-prev" title="Previous comp with this unit type" aria-label="Previous comp">◀</button>
-        <span class="pos">${SC.compIdx + 1} / ${list.length}</span>
+        <span class="pos" title="${isInternal(c) ? 'Internal (not numbered) — ' : ''}${real.length} comp${real.length === 1 ? '' : 's'} with ${esc(bucketShortOf(key))}">${at} / ${real.length}</span>
         <button id="sc-next" title="Next comp with this unit type" aria-label="Next comp">▶</button>
-        <div class="sc-dots">${dots}</div>
         ${internalAllowed() ? `<button id="sc-int" class="sc-intbtn${isInternal(c) ? ' on' : ''}" title="The subject's own recent leases, from the rent roll">Internal</button>` : ''}
       </div>`;
+  }
+
+  /** The comp's own web page: its website, else its apartments.com listing (only
+      http(s) links are used). '' when neither is saved. */
+  function compLinkOf(c) {
+    for (const u of [c && c.website, c && c.apartments_url]) {
+      const s = String(u || '').trim();
+      if (/^https?:\/\/[^\s]+$/i.test(s)) return s;
+    }
+    return '';
+  }
+  function compNameHtml(c) {
+    const name = c.name || '(unnamed)';
+    const url = compLinkOf(c);
+    let host = '';
+    try { host = url ? new URL(url).hostname.replace(/^www\./, '') : ''; } catch (e) { host = ''; }
+    const inner = url
+      ? `<a class="sc-namelink" href="${esc(url)}" target="_blank" rel="noopener noreferrer"
+          title="${esc(name)} — open ${esc(host || 'its page')} in a new tab">${esc(name)}<span class="sc-ext" aria-hidden="true">↗</span></a>`
+      : esc(name);
+    return `<span class="sc-name" ${pv('comp:' + c.compId, 'name')}${url ? '' : ` title="${esc(name)} — no website or apartments.com link saved"`}>${inner}</span>`;
   }
 
   function fmtDate(iso) {
@@ -613,7 +629,7 @@
     return `<div class="sc-head">
         <div class="sc-htop">
           <span class="sc-tag ${esc(c.category || 'untyped')}">${esc(meta ? meta.label : 'Untyped')}</span>
-          <span class="sc-name" ${pv('comp:' + c.compId, 'name')}>${esc(c.name || '(unnamed)')}</span>
+          ${compNameHtml(c)}
           <div class="sc-facts">
           <span ${pv('comp:' + c.compId, 'year_built')}${String(c.year_built) === '1950' ? ' class="flag"' : ''}>${esc(c.year_built || '—')}${String(c.year_built) === '1950' ? ' ⚑' : ''}</span>
           <span ${pv('comp:' + c.compId, 'total_units')}>${c.total_units ? int(num(c.total_units)) + ' units' : '—'}</span>
