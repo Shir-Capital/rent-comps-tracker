@@ -11,7 +11,7 @@
    same commit, bump HELP_GUIDE_VERSION, and rebuild the Word guide.
    Markup inside strings: **bold**, `On-screen label`.
    ========================================================================== */
-const HELP_GUIDE_VERSION = 'v9 · 2026-12-04';
+const HELP_GUIDE_VERSION = 'v10 · 2026-12-04';
 
 const HELP_PROMPT_INTRO = `You are a help assistant for the SHIR Capital "Rent Comps Tracker" web app (https://rent-comps-tracker.pages.dev), used by the acquisitions team to record rent comparables for a deal and export them into the proforma's COMPS tab. The user will ask how to do something in the app. Answer ONLY from the guide below: short, practical steps that name the exact buttons and tabs. If the guide does not cover the question, say so plainly, point to where it most likely lives (the ☰ menu, the version strip, or one of the four tabs), and suggest asking the deal lead. Never invent buttons, menus or settings. Do not answer questions unrelated to the app.`;
 
@@ -88,7 +88,7 @@ const HELP_SECTIONS = [
       '`☁ Fill from HelloData` fills this one comp from HelloData. `Delete comp` cannot be undone.',
     ] },
     { h: 'The map' },
-    { p: 'The **Comp Map** shows the subject and comps from the deal’s KML file in **3. Comps**. On a phone it sits under the list. `↻` re-reads it; `Open in Drive ↗` opens the file. 📍 on a comp card centres the map on it.' },
+    { p: 'The **Comp Map** shows the subject and comps from the deal’s KML file in **3. Comps** — when the map has been redone (“… - Map KML v2.kml”, v3, …) the highest version is used. On a phone it sits under the list. `↻` re-reads it; `Open in Drive ↗` opens the file. 📍 on a comp card centres the map on it.' },
     { h: 'Sources' },
     { p: 'A small tick in a field’s corner means its source is recorded. Hover it (tap it on a phone) to see where the value came from and when — looked up online, from the proforma, or typed in the tracker.' },
   ] },

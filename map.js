@@ -59,8 +59,15 @@
 const MAP_CACHE_KEY     = 'rent_comps_map_cache_v1';
 const MAP_COLLAPSED_KEY = 'rent_comps_map_collapsed_v1';
 const MAP_CREATOR_SKILL = 'MFVAPF - Rent Comp Map Creator';
-/** What the skill names its output. Any other .kml in "3. Comps" is a fallback. */
-const MAP_KML_PATTERN   = /map kml\.kml$/i;
+/** What the skill names its output. It never overwrites, so a re-mapped deal gets
+    "… - Map KML v2.kml", v3, … (2026-12-04): the version is optional and the
+    highest wins. Any other .kml in "3. Comps" is a fallback. */
+const MAP_KML_PATTERN   = /map kml(?: v(\d+))?\.kml$/i;
+/** Version of a Map Creator KML name: "… Map KML vN.kml" -> N, unversioned -> 1. */
+function mapKmlVersion(name) {
+  const m = MAP_KML_PATTERN.exec(String(name || ''));
+  return m && m[1] ? parseInt(m[1], 10) : 1;
+}
 
 /* Leaflet + OpenStreetMap, not the Google Maps JS API: this repo is PUBLIC, so
    an embedded `AIza…` key would be a leak (the Map Creator's static-PNG key
@@ -307,13 +314,14 @@ async function findCompMapKmlFile(p) {
   const kmls = files.filter(f => /\.kml$/i.test(f.name || ''));
   if (!kmls.length) return { state: 'nokml', compsFolderId: compsId };
 
-  /* Prefer the Map Creator's own "… - Map KML.kml"; fall back to any .kml so a
-     hand-made map still shows. Newest wins within whichever set we land in —
-     a deal that has been re-mapped keeps the current one. */
+  /* Prefer the Map Creator's own "… - Map KML[ vN].kml"; fall back to any .kml so
+     a hand-made map still shows. Among the Map Creator's files the highest version
+     wins (unversioned = v1), newest first on a tie; among fallbacks, the newest. */
   const named = kmls.filter(f => MAP_KML_PATTERN.test(f.name));
-  const pick = (named.length ? named : kmls)
-    .slice()
-    .sort((a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || '')))[0];
+  const byTime = (a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || ''));
+  const pick = named.length
+    ? named.slice().sort((a, b) => (mapKmlVersion(b.name) - mapKmlVersion(a.name)) || byTime(a, b))[0]
+    : kmls.slice().sort(byTime)[0];
 
   return { state: 'found', file: pick, compsFolderId: compsId };
 }
