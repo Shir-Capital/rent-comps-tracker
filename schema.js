@@ -1217,7 +1217,7 @@ window.SCHEMA = {
       "note": "Tracker-only — the populator has no per-comp reno cell to write this to (v44 added 'Renovated - Year'/'Renovated - Scope' physical cells at rows 204-205, but the populator does not yet write them)."
     }
   ],
-  "_feeVocabularyNote": "The 12 options the FEES label dropdowns offer, identical across the Mandatory (201-205) and Optional (207-211) sub-bands and unchanged from v8 through the live v44 template (re-read directly off v44's own data validations, not assumed). Validation constrains humans typing, NOT programmatic writes — openpyxl and COM can still put any string in those cells — so anything reading or writing the fee band must know this list separately. `Storm water admin` is the corrected spelling; the audit sheet was marked KEEP on the misspelling `Storm watet admin`, which survives on exactly one live cell (Lantern COMPS!BX84, a pre-v41 workbook) and does not validate on any current dropdown.",
+  "_feeVocabularyNote": "Templates v86 (2026-12-11, MF + ExStay) added `Pest` after `Package` (13 options); the tracker's own Pest fee line already exports the label `Pest`, and the Other-fees name list still leaves Pest out because Pest has its own line. Before v86: the 12 options the FEES label dropdowns offer, identical across the Mandatory (201-205) and Optional (207-211) sub-bands and unchanged from v8 through the live v44 template (re-read directly off v44's own data validations, not assumed). Validation constrains humans typing, NOT programmatic writes — openpyxl and COM can still put any string in those cells — so anything reading or writing the fee band must know this list separately. `Storm water admin` is the corrected spelling; the audit sheet was marked KEEP on the misspelling `Storm watet admin`, which survives on exactly one live cell (Lantern COMPS!BX84, a pre-v41 workbook) and does not validate on any current dropdown.",
   "feeVocabulary": [
     "Amenity",
     "Cable/Internet",
@@ -1228,6 +1228,7 @@ window.SCHEMA = {
     "Facility",
     "Conservice",
     "Package",
+    "Pest",
     "Storm drain",
     "Storm water admin",
     "Water admin"
