@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://accounts.google.com/gsi/style; img-src 'self' data: https://tile.openstreetmap.org https://server.arcgisonline.com https://cdn.jsdelivr.net/npm/leaflet@1.9.4/; connect-src https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
+<title>Rent comp map</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+<link rel="stylesheet" href="compmap.css">
+</head>
+<body>
+<main id="app" hidden>
+  <aside>
+    <header>
+      <h1 id="title"></h1>
+      <p id="sub"></p>
+    </header>
+    <p id="notice" role="status" hidden></p>
+    <ul id="list"></ul>
+    <footer><a id="folder" target="_blank" rel="noopener">Open the 3. Comps folder</a></footer>
+  </aside>
+  <div id="map" aria-label="Rent comp map"></div>
+</main>
+<section id="gate">
+  <h1>Rent comp map</h1>
+  <p id="msg" role="status">Loading…</p>
+  <button id="go" type="button" hidden>Open map with Google</button>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+<script src="compmap.js"></script>
+</body>
+</html>
